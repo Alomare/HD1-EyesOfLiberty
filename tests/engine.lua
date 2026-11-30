@@ -36,6 +36,7 @@ function E.install()
 		alive = function(u) return u ~= nil and e.units[u] ~= nil and e.units[u].alive ~= false end,
 		world_position = function(u) local p = e.units[u].position return E.V3(p.x, p.y, p.z) end,
 		world_rotation = function(u, node) return { fwd = e.units[u].forward, node = node } end,
+		local_rotation = function(u, node) return { fwd = e.units[u].forward, node = node } end,
 	}
 	_G.EntityAux = {
 		state = function(u, name) local s = e.units[u] and e.units[u][name] if s then return s end error("no " .. name) end,

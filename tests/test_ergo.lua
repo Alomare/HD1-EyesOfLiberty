@@ -134,6 +134,32 @@ return {
 		E.remove()
 	end },
 
+	{ "the crosshair goes by the way the body is drawn this frame, not the frame before", function()
+		local e = E.install()
+		local aim = obsidian.module("src/aim")
+		-- The game has turned the Helldiver north this frame; until the scene update the world rotation
+		-- still has the frame before, east.
+		e.units.me = { position = { x = 0, y = 0, z = 0 }, forward = { x = 1, y = 0, z = 0 } }
+		local world = Unit.world_rotation
+		Unit.local_rotation = function(unit, node)
+			e.units.me.forward = { x = 0, y = 1, z = 0 }
+			local q = world(unit, node)
+			e.units.me.forward = { x = 1, y = 0, z = 0 }
+			return q
+		end
+		local env = env_with(true, false)
+		env.state.aim_point = { x = 0, y = 30, z = 1.5 }
+		env.state.centre = { x = 960, y = 540 }
+		aim.gun.pitch, aim.gun.cross = nil, 0
+		for _ = 1, 60 do
+			env.state.crosshair = env.state.centre
+			aim.gun_frame(env, on_foot(), CameraManager, 0.033)
+		end
+		assert(math.abs(env.state.crosshair.x - 960) < 60, "in the middle: " .. env.state.crosshair.x)
+		aim.gun.pitch, aim.gun.cross, aim.gun.dir = nil, 0, nil
+		E.remove()
+	end },
+
 	{ "the aim pose bends only in states that hold the weapon up", function()
 		E.install()
 		local pose = obsidian.module("src/aimpose")

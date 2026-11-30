@@ -2,6 +2,14 @@
 
 New, changed, fixed or removed features, one line each, brief and direct. The section for a release becomes the release notes.
 
+## 1.2.3
+
+- Fixed: With the frame rate capped, the Helldiver no longer slips back for a frame now and then while moving. The view was sometimes drawn one frame ahead.
+- Fixed: With Weapon ergonomics on, the crosshair no longer uses the way the Helldiver faced one frame earlier. It stays closer to the middle while turning, most of all at low frame rates.
+- New: The compass shows where to take suitcases and escorts, as the map does: grey until a suitcase is carried or an escort is under way, then white.
+- Changed: Compass icons have the colors of the map. Completed objectives and an extraction that isn't available yet are grey, and failed objectives are red. Objectives not found yet stay hidden.
+- Changed: White compass icons are drawn over grey and red ones, and the arrows at the ends of the compass point only to white icons and map markers.
+
 ## 1.2.2
 
 - Fixed: a bright white glare on the ship and the title screen after a mission, from the fog of the last planet staying on.

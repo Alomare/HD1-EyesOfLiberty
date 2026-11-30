@@ -3,13 +3,15 @@
 -- heading: the letters N, E, S and W on the cardinal points and a faint short line every TICK degrees,
 -- a longer, brighter one on the 45s. A short white line with a thin black outline across the top border marks the middle, and the heading in degrees shows
 -- under the strip in the game's body font. Objectives found on the map show at their bearing from the Helldiver, at any distance, with
--- their map icon; one still hidden in a search zone doesn't show. Bearings run clockwise from north
--- (+y), east being +x, as on the game's map.
+-- their map icon in the map's colour: white, grey once complete or while not available yet (the
+-- extraction), red when failed. One still hidden in a search zone doesn't show. The places suitcases
+-- and escorts go to show too, as on the map. Bearings run clockwise from north (+y), east being +x, as
+-- on the game's map.
 --
 -- The panel, its letters and lines, and the map icons are drawn on the HUD's own gui (Hud.hd_gui, in
 -- Hud.draw_plugins), as the game's map and the edge markers draw them: the canvas can't draw map icons,
 -- and anything drawn by the canvas covers them (the canvas draws over the HUD's gui). The icons sit
--- over the letters. They are white, as on the minimap, and may stand out past the panel.
+-- over the letters, the grey and red ones under the white, and may stand out past the panel.
 --
 -- Options: compass (on), compass_width ("short", "medium", "wide": the strip and the degrees across it
 -- grow together, so the letters keep their spacing), compass_opacity (the panel, 0 to 1, 0.8 by
@@ -49,6 +51,10 @@ M.WHITE = "#ffffffff"
 M.LETTERS = { [0] = "N", [90] = "E", [180] = "S", [270] = "W" }
 M.BOX_UV = { 0.25, 0.01, 0.75, 0.99 }
 M.PING_ICON = "map_marker_ping"
+M.DROP_ICON = "icon_map_objective_bunker_01"
+-- Hud.objective_colors, by an objective's state; pending is white (no colour). The state "hidden" is an
+-- objective that isn't available yet, not one still to be found (objective_hidden_data).
+M.STATE_COLORS = { complete = { 128, 128, 128 }, hidden = { 128, 128, 128 }, failed = { 220, 50, 50 } }
 M.ARROW = 8             -- design pixels, a triangle at an end, from its back to its tip
 M.ARROW_EDGE = 1.5      -- design pixels of black around it
 M.ARROW_GAP = 5         -- design pixels from the compass to its back
@@ -101,18 +107,50 @@ function M.marks(heading, span)
 	return out
 end
 
--- The objectives to show from a MissionManager's list: found (no objective_hidden_data) and not done,
--- each place once ({ x, y, icon }). unbox turns a stored position into a vector.
+-- The objectives to show from a MissionManager's list, as Hud.draw_map has them: found (no
+-- objective_hidden_data) and not kept off the map, each place once ({ x, y, icon, color, dim }). The
+-- state of a place comes before the objective's. color is nil for white; dim is true for the others.
+-- unbox turns a stored position into a vector.
 function M.objectives(list, unbox)
 	local out = {}
 	for _, o in ipairs(list or {}) do
-		if type(o) == "table" and o.icon and o.objective_hidden_data == nil and o.state ~= "complete"
-			and o.state ~= "failed" and type(o.position) == "table" then
+		if type(o) == "table" and o.icon and o.objective_hidden_data == nil and not o.hide and not o.hide_on_map
+			and type(o.position) == "table" then
 			for _, box in ipairs(o.position) do
 				local ok, p = pcall(unbox, box)
-				if ok and p then out[#out + 1] = { x = p.x, y = p.y, icon = o.icon } end
+				if ok and p then
+					local color = M.STATE_COLORS[type(box) == "table" and box.state or o.state]
+					out[#out + 1] = { x = p.x, y = p.y, icon = o.icon, color = color, dim = color and true or nil }
+				end
 			end
 		end
+	end
+	return out
+end
+
+-- Where suitcases and escorts go, as Hud.draw_map has them, in the form of M.objectives: every drop
+-- point of a mission with a carry or an escort objective, white while a suitcase is carried or an
+-- escort is under way, grey otherwise. slaves(name): the entities of a component, unit to context.
+function M.drop_points(list, slaves, alive, position)
+	local wanted = false
+	for _, o in ipairs(list or {}) do
+		if type(o) == "table" and (o.type == "objective_carry_object" or o.type == "objective_escort") then wanted = true end
+	end
+	local out = {}
+	if not wanted then return out end
+	local function any(name, test)
+		for _, ctx in pairs(slaves(name) or {}) do
+			local st = type(ctx) == "table" and ctx.state
+			if type(st) == "table" and st.mission_state == "pending" and test(st) then return true end
+		end
+		return false
+	end
+	local under_way = any("objective_carry_object", function(st) return st.carrier ~= nil and alive(st.carrier) end)
+		or any("objective_escort", function(st) return st.enabled end)
+	local color = not under_way and M.STATE_COLORS.hidden or nil
+	for unit in pairs(slaves("droppoint") or {}) do
+		local p = alive(unit) and position(unit)
+		if p then out[#out + 1] = { x = p.x, y = p.y, icon = M.DROP_ICON, color = color, dim = color and true or nil } end
 	end
 	return out
 end
@@ -346,7 +384,8 @@ function M.start(env)
 
 		-- Objectives and map markers at their bearing. Near an end of the strip an icon slides out of it,
 		-- cut at the inside of the frame; one past the end isn't drawn, and a small white triangle outside
-		-- the compass on that side points the way.
+		-- the compass on that side points the way. The grey and red ones don't light it: there are
+		-- always some once an objective is done.
 		local me = api.game.my_unit and api.game.my_unit()
 		local st = api.game.state and api.game.state()
 		local mm = type(st) == "table" and st.mission_manager
@@ -355,7 +394,7 @@ function M.start(env)
 		local out_left, out_right = false, false
 		local function add(icon, at, size, color, edge_px)
 			local off, inside = M.place(heading, M.bearing(at.x - p0.x, at.y - p0.y), tw, span)
-			if not inside then
+			if not inside and not at.dim then
 				if off < 0 then out_left = true else out_right = true end
 			end
 			if math.abs(off) < tw / 2 + size / 2 then
@@ -366,7 +405,18 @@ function M.start(env)
 		if me then
 			p0 = g("Unit").world_position(me, 0)
 			if mm and mm.get_objectives and V3A then
-				for _, o in ipairs(M.objectives(mm:get_objectives(), V3A.unbox)) do add(o.icon, o, M.ICON * s) end
+				local U = g("Unit")
+				local list = mm:get_objectives()
+				local places = M.objectives(list, V3A.unbox)
+				local function slaves(name) return api.game.slaves and api.game.slaves(name) end
+				local ok, drops = pcall(M.drop_points, list, slaves,
+					function(u) return U.alive(u) end, function(u) return U.world_position(u, 0) end)
+				for _, d in ipairs(ok and drops or {}) do places[#places + 1] = d end
+				for _, dim in ipairs({ true, false }) do
+					for _, o in ipairs(places) do
+						if (o.dim or false) == dim then add(o.icon, o, M.ICON * s, o.color) end
+					end
+				end
 			end
 			for _, mp in ipairs(M.map_pings()) do
 				add(M.PING_ICON, mp, M.PING * s, mp.color, math.max(1, M.PING_EDGE * s))

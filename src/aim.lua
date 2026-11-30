@@ -673,7 +673,11 @@ function M.gun_frame(env, view, cm, dt)
 	local root = view.target_position
 	local off = M.shot_offset or M.ORIGIN
 	local origin = { x = root.x + off.x, y = root.y + off.y, z = root.z + off.z }
-	local f = Q.forward(U.world_rotation(view.avatar, 0))
+	-- The local rotation: the game turns the Helldiver in the component update, before the camera, and the
+	-- world rotation has that only after the scene update. At 30 FPS the world one was 2 degrees off the
+	-- body drawn (up to 3.4) while turning, the local one none (probe 2026-11-30). On foot the root has no
+	-- parent, so the two are the same thing a frame apart.
+	local f = Q.forward(U.local_rotation(view.avatar, 0))
 	-- Aiming or firing raises the weapon; a held throw doesn't (state.firing counts throws too).
 	local input = env.camera and env.camera.input
 	local raised = (state.aiming or (input and input.fire)) and true or false
