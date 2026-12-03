@@ -7,9 +7,15 @@
 -- 2026-11-30). Lua itself never saw it: the camera, the mover and the drawn body always agreed.
 -- The flicker to the top-down view that 0.1.1 fixed (camera.lua quiet_update) was the same read.
 --
+-- Two copies were not enough at a low frame rate: with the renderer the slower side, it can start a
+-- frame two or more game frames late, and a copy written again by then drew the view of a later
+-- frame. The view then stepped ahead and back while moving, a step as long as a frame of movement,
+-- so the screen shook harder the lower the frame rate went. COUNT copies in turn leave each one
+-- untouched for COUNT - 1 frames after it is handed over.
+--
 -- So the camera the game and the mods write is never the one drawn. ViewportProxy.render hands the
--- renderer the camera of viewport.camera_unit; around WorldManager.render that is one of two copies, in
--- turn, set just before. Everything else (the HUD, the aim, camera particles, other mods) keeps the
+-- renderer the camera of viewport.camera_unit; around WorldManager.render that is one of COUNT copies,
+-- in turn, set just before. Everything else (the HUD, the aim, camera particles, other mods) keeps the
 -- game's camera, with the view of this frame. Off in the top-down view.
 local scoped = obsidian.module("src/scoped")
 
@@ -18,16 +24,17 @@ local M = {}
 local function g(name) return rawget(_G, name) end
 
 M.UNIT = "core/units/camera" -- what ViewportProxy.init spawns
-M.world = nil                -- the world the two cameras are in
+M.COUNT = 4                  -- copies drawn in turn
+M.world = nil                -- the world the cameras are in
 M.units = {}
-M.turn = 1
+M.turn = 0
 
 -- The camera to draw this frame in `world`, set to the view of `live`.
 function M.copy(world, live)
 	local U, C, W = g("Unit"), g("Camera"), g("World")
 	-- The cameras of a world that is gone went with it.
 	if M.world ~= world then M.world, M.units = world, {} end
-	M.turn = 3 - M.turn
+	M.turn = M.turn % M.COUNT + 1
 	local unit = M.units[M.turn]
 	if not (unit and U.alive(unit)) then
 		unit = W.spawn_unit(world, M.UNIT)

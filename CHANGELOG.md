@@ -2,6 +2,10 @@
 
 New, changed, fixed or removed features, one line each, brief and direct. The section for a release becomes the release notes.
 
+## 1.2.4
+
+- Fixed: In third person, the screen no longer shakes while moving at a low frame rate. The view was sometimes drawn from a later frame, more often the lower the frame rate.
+
 ## 1.2.3
 
 - Fixed: With the frame rate capped, the Helldiver no longer slips back for a frame now and then while moving. The view was sometimes drawn one frame ahead.

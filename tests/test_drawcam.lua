@@ -1,5 +1,5 @@
--- The drawn camera (src/drawcam.lua): the renderer gets one of two copies of the camera, in turn, so the
--- one it still reads for the frame before is never written.
+-- The drawn camera (src/drawcam.lua): the renderer gets one of COUNT copies of the camera, in turn, so the
+-- ones it may still read for the frames before are never written.
 local function setup()
 	local w = { spawned = {}, alive = {}, drawn = {}, updated = {} }
 	local live = { unit = "live", pos = "p1", rot = "r1", fov = 1.2, near = 0.05, far = 900 }
@@ -65,25 +65,31 @@ local function clean()
 end
 
 return {
-	{ "the renderer never gets the same camera two frames in a row, and the copy shows the same view", function()
+	{ "the renderer gets a copy no frame of the last COUNT - 1 got, each with the view of its frame", function()
 		local w = setup()
 		eq(w.hook.opts.part, "view")
+		local count = obsidian.module("src/drawcam").COUNT
+		eq(count >= 4, true, "a renderer three frames late still reads the view of its frame")
 		w.render()
 		local first = w.drawn[1]
 		eq(first ~= "live", true, "not the camera the game writes")
 		local a = w.cams[first]
 		eq(a.pos, "p1") eq(a.rot, "r1") eq(a.fov, 1.2) eq(a.near, 0.05) eq(a.far, 900)
 		eq(w.updated[1], "mission:" .. first, "its world pose is brought up to date")
-		-- The next frame writes the game's camera while the renderer may still read the first copy.
-		w.live.pos, w.live.rot, w.live.fov = "p2", "r2", 1
-		eq(a.pos, "p1", "the frame before keeps its view")
+		-- The next frames write the game's camera while the renderer may still read the first copy.
+		local seen = { [first] = true }
+		for i = 2, count do
+			w.live.pos, w.live.rot, w.live.fov = "p" .. i, "r" .. i, 1
+			w.render()
+			local u = w.drawn[i]
+			eq(seen[u] == nil and u ~= "live", true, "another copy on frame " .. i)
+			seen[u] = true
+			eq(w.cams[u].pos, "p" .. i)
+			eq(a.pos, "p1", "the first keeps its view on frame " .. i)
+		end
 		w.render()
-		eq(w.drawn[2] ~= first and w.drawn[2] ~= "live", true, "the other copy")
-		eq(a.pos, "p1", "still untouched while the second is drawn")
-		eq(w.cams[w.drawn[2]].pos, "p2")
-		w.render()
-		eq(w.drawn[3], first, "then the first again")
-		eq(#w.spawned, 2, "two cameras, no more")
+		eq(w.drawn[count + 1], first, "then the first again")
+		eq(#w.spawned, count, "COUNT cameras, no more")
 		clean()
 	end },
 
@@ -126,18 +132,18 @@ return {
 
 	{ "another world, or a camera that went with one, gets new cameras", function()
 		local w = setup()
-		w.render()
-		w.render()
+		local count = obsidian.module("src/drawcam").COUNT
+		for _ = 1, count do w.render() end
 		w.alive[w.spawned[1]] = nil
 		w.render()
-		eq(#w.spawned, 3, "only the lost one is made again")
-		eq(w.alive[w.drawn[3]], true)
+		eq(#w.spawned, count + 1, "only the lost one is made again")
+		eq(w.alive[w.drawn[count + 1]], true)
 		w.world = "ship" -- env.view still holds the world before
 		w.render()
 		w.render()
-		eq(#w.spawned, 5)
-		eq(w.drawn[4]:sub(1, 4), "ship")
-		eq(w.drawn[5]:sub(1, 4), "ship")
+		eq(#w.spawned, count + 3)
+		eq(w.drawn[count + 2]:sub(1, 4), "ship")
+		eq(w.drawn[count + 3]:sub(1, 4), "ship")
 		clean()
 	end },
 
