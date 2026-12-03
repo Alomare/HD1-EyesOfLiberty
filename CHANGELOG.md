@@ -4,7 +4,7 @@ New, changed, fixed or removed features, one line each, brief and direct. The se
 
 ## 1.2.4
 
-- Fixed: In third person, the screen no longer shakes while moving at a low frame rate. The view was sometimes drawn from a later frame, more often the lower the frame rate.
+- Fixed: In third person, the view no longer lags the mouse. Since 1.2.3 the world was drawn from the camera of two frames before, so the HUD and crosshair ran ahead of it and the view shook while moving at a low frame rate.
 
 ## 1.2.3
 
