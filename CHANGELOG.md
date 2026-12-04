@@ -9,7 +9,6 @@ New, changed, fixed or removed features, one line each, brief and direct. The se
 - Changed: The compass shows NE, SE, SW and NW between the cardinal points in place of the longer lines, the letters are white and centred in the strip, and the middle line is smaller and stands clear of the strip.
 - Changed: The Shredder Missile Strike comes down at the speed of the game again. Other orbital shells still fall faster from the ship.
 - Changed: With Ballistics revamp, the LAS-12 Tanto keeps the short range of the game.
-- Changed: Better HUD is required.
 - Fixed: While down in third person, the health and recovery bars show again when Better HUD does not draw them.
 - Fixed: Hurt indicators fade smoothly instead of in four bands.
 - Fixed: The cape no longer freezes in one pose for a frame while aiming.

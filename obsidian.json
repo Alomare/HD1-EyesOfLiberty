@@ -103,8 +103,7 @@
     "src/session.lua"
   ],
   "requires": [
-    "obsidian.api",
-    "alomare.betterhud"
+    "obsidian.api"
   ],
   "loader_api": 1,
   "option_groups": [
