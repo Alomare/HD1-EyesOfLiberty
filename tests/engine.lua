@@ -29,7 +29,8 @@ function E.install()
 	_G.Quaternion = setmetatable({
 		multiply = function(a, b) return { parts = { a, b } } end,
 		forward = function(q) local f = q.fwd or { x = 0, y = 1, z = 0 } return E.V3(f.x, f.y, f.z) end,
-		rotate = function(_, v) return E.V3(v.x, v.y, v.z) end,
+		-- The engine reads a plain table here as a vector and ends the game (helldivers.exe+0x101e9f).
+		rotate = function(_, v) assert(getmetatable(v) == vmt, "Quaternion.rotate takes engine vectors only") return E.V3(v.x, v.y, v.z) end,
 	}, { __call = function(_, axis, angle) return { axis = axis, angle = angle } end })
 	_G.QuaternionAux = { unbox = function(t) return t end }
 	_G.Unit = {

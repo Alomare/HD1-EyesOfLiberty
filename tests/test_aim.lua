@@ -319,6 +319,38 @@ return {
 		E.remove()
 	end },
 
+	{ "the Laser sight perk leaves a dead Helldiver and a destroyed weapon to the game", function()
+		local e = E.install()
+		local aim = obsidian.module("src/aim")
+		e.units.me = { position = { x = 0, y = 0, z = 0 }, forward = { x = 0, y = 1, z = 0 },
+			inventory = { current_weapon = "rr" }, health = { is_dead = false } }
+		e.units.rr = { position = { x = 0, y = 0, z = 1.4 } }
+		Unit.local_rotation = function(u) return { fwd = e.units[u].forward } end
+		Unit.local_position = Unit.world_position
+		local read = 0
+		LuaSettingsManager = { get_settings_by_unit = function(_, u)
+			read = read + 1
+			assert(Unit.alive(u), "settings read from a destroyed unit")
+			return { weapon_info = { range = 40 } }
+		end }
+		local point = { x = 0, y = 20, z = 6.5 }
+		local view = { avatar = "me", target = "me" }
+		assert(aim.perk_laser("me", {}, view, point), "alive: aimed")
+		-- The weapon swapped out (a Sniffer picked up): the inventory names a destroyed unit.
+		e.units.rr.alive = false
+		eq(aim.perk_laser("me", {}, view, point), nil, "weapon gone")
+		e.units.rr.alive = nil
+		e.units.me.health.is_dead = true
+		eq(aim.perk_laser("me", {}, view, point), nil, "dead")
+		e.units.me.health.is_dead = false
+		eq(aim.perk_laser("me", { wielder_is_dead = true }, view, point), nil, "the perk saw the death")
+		e.units.me.inventory.current_weapon = nil
+		eq(aim.perk_laser("me", {}, view, point), nil, "nothing in hand")
+		eq(read, 1, "settings read only for the live weapon")
+		LuaSettingsManager = nil
+		E.remove()
+	end },
+
 	{ "a laser sight on this player's weapon lands on the crosshair point", function()
 		local e = E.install()
 		local aim = obsidian.module("src/aim")

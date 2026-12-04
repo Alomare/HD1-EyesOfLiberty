@@ -544,16 +544,37 @@ M.pending_throw = nil
 -- with none) along the root's forward times 1.05, lowered by 1.5 / (range * range_multiplier), range
 -- the weapon's or 30: the forward answered is the way to the crosshair point raised by as much, so the
 -- line lands on the point.
+--
+-- Nil, so the game's own code runs alone, while the Helldiver is dead or the weapon in hand is gone.
+-- The game's update_slave stops there before it reads the weapon (wielder_is_dead, health is_dead,
+-- Unit.alive of current_weapon): on a death or a weapon swap (a Sniffer picked up) the inventory still
+-- names a unit already destroyed or none, and LuaSettingsManager:get_settings_by_unit (Unit.get_data)
+-- on a destroyed unit ends the game instead of raising a Lua error.
+function M.perk_weapon(unit, ctx)
+	local U, EA = g("Unit"), g("EntityAux")
+	if type(ctx) == "table" and ctx.wielder_is_dead then return nil end
+	if not U.alive(unit) then return nil end
+	local ok, health = pcall(EA.state, unit, "health")
+	if ok and type(health) == "table" and health.is_dead then return nil end
+	local got, inv = pcall(EA.state, unit, "inventory")
+	local weapon = got and type(inv) == "table" and inv.current_weapon or nil
+	if weapon == nil or not U.alive(weapon) then return nil end
+	return weapon
+end
+
 function M.perk_laser(unit, ctx, view, point)
-	local U, Q, V3A, EA, LSM = g("Unit"), g("Quaternion"), g("Vector3Aux"), g("EntityAux"), g("LuaSettingsManager")
+	local U, Q, V3A, LSM = g("Unit"), g("Quaternion"), g("Vector3Aux"), g("LuaSettingsManager")
+	local weapon = M.perk_weapon(unit, ctx)
+	if not weapon then return nil end
 	local rot = U.local_rotation(unit, 0)
 	local f = Q.forward(rot)
-	local inv = EA.state(unit, "inventory")
-	local weapon = inv and inv.current_weapon
-	local settings = weapon and LSM and LSM:get_settings_by_unit(weapon)
+	local settings = LSM and LSM:get_settings_by_unit(weapon)
 	local info = type(settings) == "table" and settings.weapon_info or {}
 	local p = U.local_position(unit, 0)
-	local offset = info.ray_source_offset and V3A.unbox(info.ray_source_offset) or { x = 0, y = 0, z = 1.5 }
+	-- Quaternion.rotate takes engine vectors only: a plain table there is an access violation
+	-- (helldivers.exe+0x101e9f, probe 2026-12-04), hit by every weapon with no ray_source_offset (the
+	-- Sniffer) and by an empty hand.
+	local offset = info.ray_source_offset and V3A.unbox(info.ray_source_offset) or g("Vector3")(0, 0, 1.5)
 	local origin = rig.shot_origin({ x = p.x, y = p.y, z = p.z }, offset, function(o) return Q.rotate(rot, o) end)
 	local dir
 	if M.gun_live(unit, view, M.frame_now and M.frame_now() or 0) then dir = ergo.dir(f, M.gun.pitch, M.gun.turn)

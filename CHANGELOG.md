@@ -4,6 +4,8 @@ New, changed, fixed or removed features, one line each, brief and direct. The se
 
 ## 1.2.4
 
+- Fixed: Candidate fix, not yet confirmed by players: in third person with the Laser sight perk or the Recoilless Rifle, the game crashed when the Helldiver died.
+- Fixed: Candidate fix, not yet confirmed by players: in third person with the Laser sight perk or the Recoilless Rifle, the game crashed when the Sniffer was picked up.
 - Fixed: In third person, the view no longer lags the mouse. Since 1.2.3 the world was drawn from the camera of two frames before, so the HUD and crosshair ran ahead of it and the view shook while moving at a low frame rate.
 - New: HUD on the map option. The compass, pings, enemy indicators, hurt indicators and ammo bar stay on screen while the map is open; switch it off to hide them there as before.
 - Changed: The compass shows NE, SE, SW and NW between the cardinal points in place of the longer lines, the letters are white and centred in the strip, and the middle line is smaller and stands clear of the strip.
