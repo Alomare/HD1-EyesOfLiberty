@@ -76,6 +76,26 @@ return {
 		eq(rifle.state.range, 30, "rifle after")
 	end },
 
+	{ "the Tanto keeps the game's range, asked of the engine once per unit", function()
+		local s = session()
+		local tanto, scythe = {}, {}
+		local asked = 0
+		rawset(_G, "Unit", { is_a = function(u, path)
+			asked = asked + 1
+			return u == tanto and path == "equipment/wep_lasersmg_01"
+		end })
+		local entities = { [tanto] = { state = { range = 10 } }, [scythe] = { state = { range = 30 } } }
+		local seen = {}
+		local function look() seen.tanto, seen.scythe = entities[tanto].state.range, entities[scythe].state.range end
+		s.with_entities(entities, look)
+		eq(seen.tanto, 10, "the Tanto: 10 m, as in the game")
+		eq(seen.scythe, s.MAX_RANGE, "another laser reaches as far as the rest")
+		local first = asked
+		s.with_entities(entities, look)
+		eq(asked, first, "kept per unit")
+		rawset(_G, "Unit", nil)
+	end },
+
 	{ "range comes back when the game call fails", function()
 		local s = session()
 		local rifle = { state = { range = 30 } }

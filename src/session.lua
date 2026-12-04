@@ -57,6 +57,9 @@ end
 
 M.MAX_RANGE = 100
 M.MIN_RANGE = 5
+-- Weapons that keep the game's range: the LAS-12 Tanto, a laser with a fixed focus made for close range
+-- (10 m; the user, 2026-12-03).
+M.GAME_RANGE = { "equipment/wep_lasersmg_01" }
 M.AGGRO_RANGE = 150
 M.SIGHT_RANGE = 80
 M.SIGHT_INTERVAL = 0.25
@@ -67,14 +70,30 @@ local function raised(range)
 	return type(range) == "number" and range >= M.MIN_RANGE and range < M.MAX_RANGE
 end
 
+-- Whether a weapon unit keeps the game's range (M.GAME_RANGE), asked of the engine once per unit.
+local keeps = setmetatable({}, { __mode = "k" })
+function M.keeps_range(unit)
+	local known = keeps[unit]
+	if known ~= nil then return known end
+	local U, yes = rawget(_G, "Unit"), false
+	if type(U) == "table" and U.is_a and unit ~= nil then
+		for _, path in ipairs(M.GAME_RANGE) do
+			local ok, is = pcall(U.is_a, unit, path)
+			if ok and is then yes = true break end
+		end
+	end
+	if type(unit) == "userdata" or type(unit) == "table" then keeps[unit] = yes end
+	return yes
+end
+
 -- Runs fn(...) with state.range raised in every context of `entities` (unit -> { state = ... }),
 -- then puts each range back, also when fn fails.
 function M.with_entities(entities, fn, ...)
 	local kept
 	if type(entities) == "table" then
-		for _, context in pairs(entities) do
+		for unit, context in pairs(entities) do
 			local state = type(context) == "table" and context.state
-			if type(state) == "table" and raised(state.range) then
+			if type(state) == "table" and raised(state.range) and not M.keeps_range(unit) then
 				kept = kept or {}
 				kept[state] = state.range
 				state.range = M.MAX_RANGE

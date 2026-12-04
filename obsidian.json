@@ -27,7 +27,7 @@
       "scope": "session",
       "option": "max_weapon_range",
       "name": { "en": "Ballistics revamp" },
-      "description": { "en": "Every weapon reaches as far as the farthest one, and bullets lose damage past their weapon's own range. Off in lobbies with players who don't run it." }
+      "description": { "en": "Every weapon but the LAS-12 Tanto reaches as far as the farthest one, and bullets lose damage past the range of their weapon. Off in lobbies with players who don't run it." }
     },
     {
       "id": "enemy_detection",
@@ -103,7 +103,8 @@
     "src/session.lua"
   ],
   "requires": [
-    "obsidian.api"
+    "obsidian.api",
+    "alomare.betterhud"
   ],
   "loader_api": 1,
   "option_groups": [

@@ -69,6 +69,13 @@ return {
 		eq(export.crosshair().armed, false, "a menu over the HUD")
 		obsidian.ui = { current = function() return { screen = "hud" } end }
 		eq(export.crosshair().armed, c.armed, "the HUD again")
+		-- Called from the frame of another mod, where obsidian.module finds nothing of this one.
+		local module = obsidian.module
+		obsidian.module = function() error("no such module") end
+		local ok, got = pcall(export.crosshair)
+		obsidian.module = module
+		eq(ok, true, "no error for the caller")
+		eq(got and got.x, 960, "the crosshair is still given")
 		obsidian.ui = ui
 		eq(export.claim_crosshair("alomare.customcrosshair"), true)
 		local cross = obsidian.module("src/crosshair")

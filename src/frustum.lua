@@ -85,9 +85,23 @@ function M.top_down(cm)
 end
 
 -- Whether a name card is the one of the Helldiver the shoulder view follows.
-function M.own_card(env, unit, remote)
+-- While the Helldiver is down, that card carries the health and recovery bars, the only ones the game
+-- shows then: it stays unless Better HUD is loaded, which draws its own.
+function M.own_card(env, unit, remote, health)
 	local view = env.view
-	return env.state.active and not remote and view ~= nil and unit ~= nil and unit == view.avatar
+	if not (env.state.active and not remote and view ~= nil and unit ~= nil and unit == view.avatar) then return false end
+	if type(health) == "table" and health.is_downed and not M.better_hud() then return false end
+	return true
+end
+
+-- Whether Better HUD is loaded, looked up once.
+local better = nil
+function M.better_hud()
+	if better == nil then
+		local ok, found = pcall(function() return obsidian.import and obsidian.import("alomare.betterhud") end)
+		better = ok and type(found) == "table"
+	end
+	return better
 end
 
 -- The red of a downed player's name card, t from 0 to 1 over the heartbeat (Hud.draw_player_name_in_world).
@@ -195,7 +209,7 @@ function M.install(env)
 	-- shield, character, name, remote, colour) keeps the name as a text that lives on until destroyed.
 	obsidian.hook("Hud", "draw_player_name_in_world", function(original, self, dt, info, player, unit, health, shield,
 		character, name, remote, ...)
-		if M.own_card(env, unit, remote) then
+		if M.own_card(env, unit, remote, health) then
 			pcall(M.drop_card, self, info)
 			return
 		end

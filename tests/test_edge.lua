@@ -48,6 +48,17 @@ local function drawn(calls, kind)
 end
 
 return {
+	{ "the own name card stays off in third person, but carries the bars while down without Better HUD", function()
+		local f = obsidian.module("src/frustum")
+		local env = { state = { active = true }, view = { avatar = "me" } }
+		local import = obsidian.import
+		obsidian.import = function() return nil end
+		eq(f.own_card(env, "me", false, { is_downed = false }), true, "standing: off")
+		eq(f.own_card(env, "me", false, { is_downed = true }), false, "down, no Better HUD: the game's card and bars")
+		eq(f.own_card(env, "ally", false, { is_downed = true }), false, "another player's card stays")
+		obsidian.import = import
+	end },
+
 	{ "a point ahead is on screen, one off to the side or behind is not", function()
 		local m = edge()
 		local on, x, y = m.locate(cam(), { x = 0, y = 10, z = 0 }, 1920, 1080, 0)

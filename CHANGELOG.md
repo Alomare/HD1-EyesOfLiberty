@@ -6,8 +6,11 @@ New, changed, fixed or removed features, one line each, brief and direct. The se
 
 - Fixed: In third person, the view no longer lags the mouse. Since 1.2.3 the world was drawn from the camera of two frames before, so the HUD and crosshair ran ahead of it and the view shook while moving at a low frame rate.
 - New: HUD on the map option. The compass, pings, enemy indicators, hurt indicators and ammo bar stay on screen while the map is open; switch it off to hide them there as before.
-- Changed: The compass shows NE, SE, SW and NW between the cardinal points in place of the longer lines, the letters are white and centred in the strip, and the middle line is half as big.
+- Changed: The compass shows NE, SE, SW and NW between the cardinal points in place of the longer lines, the letters are white and centred in the strip, and the middle line is smaller and stands clear of the strip.
 - Changed: The Shredder Missile Strike comes down at the speed of the game again. Other orbital shells still fall faster from the ship.
+- Changed: With Ballistics revamp, the LAS-12 Tanto keeps the short range of the game.
+- Changed: Better HUD is required.
+- Fixed: While down in third person, the health and recovery bars show again when Better HUD does not draw them.
 - Fixed: Hurt indicators fade smoothly instead of in four bands.
 - Fixed: The cape no longer freezes in one pose for a frame while aiming.
 - Fixed: A crosshair from Custom Crosshair no longer shows over the pause menu.

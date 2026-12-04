@@ -37,8 +37,8 @@ M.ICON = 31             -- objective icon, design pixels
 M.TICK_SHORT = 6        -- design pixels, a line
 M.ICON_LAYER = 470      -- the map icons on the HUD's gui, over the panel (PANEL_LAYER)
 M.PANEL_LAYER = 466
-M.MARK_W, M.MARK_H = 1.5, 4 -- design pixels, the line marking the middle (half of 3 by 8, 2026-12-03)
-M.MARK_RISE = 2         -- design pixels from the top border up to the middle of that line
+M.MARK_W, M.MARK_H = 1.875, 5 -- design pixels, the line marking the middle (25 % over 1.5 by 4, 2026-12-03)
+M.MARK_GAP = 1          -- design pixels between its outline and the top border, so it stands clear of the strip
 M.MARK_EDGE = 1         -- design pixels, its black outline
 M.HEADING_SIZE = 22     -- design pixels
 M.TICK_COLOR = "#ffffff58"
@@ -455,12 +455,12 @@ function M.start(env)
 			kit:poly(big, "#000000ff")
 			kit:poly(small, M.WHITE)
 		end
-		-- The middle: a short white line across the top border, centred MARK_RISE over it, and the heading
+		-- The middle: a short white line standing just over the top border, and the heading
 		-- under the strip; both left out with the Show view angle option off. Whole pixels, so it stays sharp.
 		if config.get("compass_angle") == false then return end
 		kit:layer(M.LAYER + 4)
 		local mw, mh, ow = math.max(1, floor(M.MARK_W * s + 0.5)), math.max(1, floor(M.MARK_H * s + 0.5)), math.max(1, floor(M.MARK_EDGE * s + 0.5))
-		local my = y + bh + M.MARK_RISE * s - mh / 2
+		local my = y + bh + ow + math.max(1, floor(M.MARK_GAP * s + 0.5))
 		kit:rect(mid - mw / 2 - ow, my - ow, mw + 2 * ow, mh + 2 * ow, "#000000ff")
 		kit:rect(mid - mw / 2, my, mw, mh, M.WHITE)
 		-- The heading under the strip.

@@ -89,6 +89,11 @@ if type(obsidian.after_startup) == "function" then obsidian.after_startup(old_on
 -- What other mods get from obsidian.import("alomare.eyesofliberty").
 local export = { version = obsidian.version or "1.0.1" }
 local NO_API = {}
+-- Whether the HUD shows (src/compass.lua). Looked up here, while the mod loads: export.crosshair runs in
+-- the frame of the mod that calls it, where obsidian.module may look in that mod; the error there lost the
+-- crosshair of Custom Crosshair altogether (1.2.4 test build 1203-2118).
+local compass_shown = started["src/compass"] and started["src/compass"].shown
+local function covered(a) return compass_shown == nil or compass_shown(a) end
 
 -- Where shots go on screen while third person steers the view: { x, y, aiming, firing, vehicle }, in
 -- pixels from the bottom left (the coordinates of obsidian.ui.canvas). aiming: the aim button is held;
@@ -105,7 +110,7 @@ function export.crosshair()
 	if not state.active or not state.crosshair then return nil end
 	local aiming, firing, armed = state.aiming, state.firing, state.armed ~= false
 	if armed then
-		local ok, shown = pcall(obsidian.module("src/compass").shown, env.api or NO_API)
+		local ok, shown = pcall(covered, env.api or NO_API)
 		if ok and not shown then armed = false end
 	end
 	if state.vehicle then
