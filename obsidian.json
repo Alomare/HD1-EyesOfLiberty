@@ -277,6 +277,10 @@
       "group": "indicators", "part": "view", "scope": "client",
       "label": { "en": "Names above heads" },
       "description": { "en": "In third person, the name cards of players show above their heads instead of at their feet." } },
+    { "id": "hud_on_map", "type": "toggle", "default": true,
+      "group": "indicators", "part": "view", "scope": "client",
+      "label": { "en": "HUD on the map" },
+      "description": { "en": "The compass, pings, enemy indicators, hurt indicators and ammo bar stay on screen while the map is open. Off hides them with the map open. The crosshair hides with the map open either way." } },
     { "id": "hit_indicators", "type": "toggle", "default": true,
       "group": "damage", "part": "view", "scope": "client",
       "label": { "en": "Hurt indicator" },
@@ -363,6 +367,7 @@
     { "type": "texture", "name": "eyesofliberty/hud/eol_step5", "bundle": "9cf71054ea26dddf", "data": "res/hud_step5.texture", "part": "view" },
     { "type": "texture", "name": "eyesofliberty/hud/eol_ring", "bundle": "9cf71054ea26dddf", "data": "res/hud_ring.texture", "part": "view" },
     { "type": "texture", "name": "eyesofliberty/hud/eol_hurt", "bundle": "9cf71054ea26dddf", "data": "res/hud_hurt.texture", "part": "view" },
+    { "type": "texture", "name": "eyesofliberty/hud/eol_hit", "bundle": "9cf71054ea26dddf", "data": "res/hud_hit.texture", "part": "view" },
     { "type": "material", "name": "eyesofliberty/hud", "bundle": "9cf71054ea26dddf", "data": "res/hud.material", "part": "view" }
   ]
 }

@@ -2,6 +2,24 @@
 local E = dofile("tests/engine.lua")
 
 return {
+	{ "the bent body and what hangs from it are brought up to date, but not the cape or what hangs from it", function()
+		local pose = obsidian.module("src/aimpose")
+		local tree = { me = { "gun", "cape" }, cape = { "cape_bit" }, body = { "patch" } }
+		rawset(_G, "Unit", {
+			alive = function() return true end,
+			children = function(u, out) for _, k in ipairs(tree[u] or {}) do out[#out + 1] = k end end,
+		})
+		local api = { game = { slaves = function(name)
+			eq(name, "customization")
+			return { me = { state = { body_unit = "body", helmet_unit = "helmet", cape_unit = "cape" } } }
+		end } }
+		local got = {}
+		for _, u in ipairs(pose.linked(api, "me")) do got[u] = true end
+		eq(got.body and got.patch and got.helmet and got.gun, true, "body pieces, what hangs from them, the weapon")
+		eq(got.cape, nil, "not the cape") eq(got.cape_bit, nil, "nor what hangs from it")
+		rawset(_G, "Unit", nil)
+	end },
+
 	{ "the bend is the gap between the weapon's pitch and the way to the point, within MAX", function()
 		local a = obsidian.module("src/aimpose")
 		near(a.pitch_of({ x = 1, y = 0, z = 1 }), 45, "45 up", 1e-9)

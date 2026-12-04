@@ -52,15 +52,32 @@ test("hits renew the bar of the same enemy or the same way, else take a free or 
 	eq((h.pick(slots, "x", false, "vehicle", -120)), slots[1], "full: the oldest")
 end)
 
-test("hits bars run outward in pieces", function()
-	local h = hits()
-	local out = {}
-	h.bar_piece(out, 100, 100, math.rad(90), 50, 90, 5, 0, 4)
-	near(out[1], 95, "inner corner x") near(out[2], 150, "inner end")
-	near(out[4], 160, "first piece is a quarter long")
-	h.bar_piece(out, 100, 100, math.rad(90), 50, 90, 5, 3, 4)
-	near(out[4], 190, "last piece reaches the outer end")
-	eq(h.piece_share(0, 4) > h.piece_share(3, 4), true, "fades outward")
+-- Stand-ins for the drawing: each bar is one Gui.bitmap_3d_uv of "eol_hit", recorded.
+local DRAW = { "Gui", "Rotation2D", "Vector2", "Vector3", "Color" }
+local real_gui = nil -- art.gui while a test stands in for it
+local function drawing(calls)
+	rawset(_G, "Vector2", function(x, y) return { x = x, y = y } end)
+	rawset(_G, "Vector3", function(x, y, z) return { x = x, y = y, z = z } end)
+	rawset(_G, "Color", function(a, r, g, b) return { r, g, b, a } end)
+	rawset(_G, "Rotation2D", function(at, angle, pivot) return { at = at, angle = angle, pivot = pivot } end)
+	rawset(_G, "Gui", { bitmap_3d_uv = function(gui, sprite, uv0, uv1, tm, pos, layer, size, color)
+		calls[#calls + 1] = { "bar", gui = gui, sprite = sprite, tm = tm, layer = layer, size = size, c = color }
+	end })
+end
+
+test("hits bars are one turned gradient each, from the inner end outward", function()
+	local calls = {}
+	drawing(calls)
+	hits().draw_bar("gui", 100, 100, math.rad(90), 50, 90, 5, 200, 255, 210, 40)
+	local b = calls[1]
+	eq(#calls, 1, "one draw")
+	eq(b.sprite, "eol_hit")
+	eq(b.tm.at.x, 150, "laid along x from the inner end") eq(b.tm.at.y, 95)
+	eq(b.tm.pivot.x, 100, "turned about the middle") eq(b.tm.pivot.y, 100)
+	near(b.tm.angle, -math.rad(90), "gui turns run clockwise")
+	eq(b.size.x, 40, "as long as the bar") eq(b.size.y, 10, "as wide")
+	eq(b.c[4], 200)
+	for _, name in ipairs(DRAW) do rawset(_G, name, nil) end
 end)
 
 -- The game ---------------------------------------------------------------------------------------
@@ -73,9 +90,7 @@ local function hook(target, method)
 end
 
 local function game()
-	local kit = { calls = {} }
-	function kit:poly(pts, c) self.calls[#self.calls + 1] = { "poly", { unpack(pts) }, c = { c[1], c[2], c[3], c[4] } } end
-	obsidian.ui = { canvas = function(_, opts) kit.layer = opts.layer return kit end, current = function() return { screen = "hud" } end }
+	obsidian.ui = { current = function() return { screen = "hud" } end }
 	local pos = { me = { x = 0, y = 0, z = 0 }, bug = { x = 0, y = 10, z = 0 }, mech = { x = 0, y = 0, z = 0 }, spit = { x = 10, y = 0, z = 0 } }
 	local w
 	w = {
@@ -108,11 +123,18 @@ local function game()
 		log = function(...) LOGS[#LOGS + 1] = table.concat({ ... }, " ") end,
 	}
 	hits().start(env)
-	w.kit, w.env, w.pos, w.listeners = kit, env, pos, listeners
+	w.env, w.pos, w.listeners = env, pos, listeners
+	local art = obsidian.module("src/art")
+	real_gui = real_gui or art.gui
+	art.gui = function() return "gui" end
+	local calls = {}
+	drawing(calls)
 	w.frame = function()
-		kit.calls = {}
+		for i = #calls, 1, -1 do calls[i] = nil end
 		for _, f in ipairs(FRAMES) do f.fn() end
-		return kit.calls
+		local out = {}
+		for i, c in ipairs(calls) do out[i] = c end
+		return out
 	end
 	-- A damage command on `unit` from owner/attacker: hp drops by `loss`.
 	w.damage = function(unit, owner, attacker, loss, command)
@@ -133,13 +155,14 @@ local function cleanup()
 	for _, name in ipairs({ "Unit", "EntityAux", "Camera", "Quaternion", "CameraManager", "ENGINE_DT", "HealthComponent", "ShieldComponent" }) do
 		rawset(_G, name, nil)
 	end
+	for _, name in ipairs(DRAW) do rawset(_G, name, nil) end
+	if real_gui then obsidian.module("src/art").gui, real_gui = real_gui, nil end
+	for i = #FRAMES, 1, -1 do FRAMES[i] = nil end -- the next game starts with no frames of this one
 end
 
--- The angle on screen (degrees, 0 right, 90 up) a bar points at, from the first piece.
+-- The angle on screen (degrees, 0 right, 90 up) a bar points at: gui turns run clockwise.
 local function angle_of(call)
-	local p = call[2]
-	local mx, my = (p[1] + p[7]) / 2, (p[2] + p[8]) / 2
-	return math.deg(math.atan2(my - 540, mx - 960))
+	return math.deg(-call.tm.angle)
 end
 
 test("hits on health draw a red bar toward the enemy, following it", function()
@@ -147,7 +170,7 @@ test("hits on health draw a red bar toward the enemy, following it", function()
 	w.frame()
 	eq(w.damage("me", "bug", "bug"), "done", "the game answer comes back")
 	local calls = w.frame()
-	eq(#calls, hits().STEPS, "one bar in pieces")
+	eq(#calls, 1, "one bar, one draw")
 	eq(calls[1].c[1] .. "," .. calls[1].c[2] .. "," .. calls[1].c[3], "230,40,30", "red")
 	near(angle_of(calls[1]), 90, "the bug is ahead: up", 1e-6)
 	w.pos.bug.x, w.pos.bug.y = 10, 0
@@ -188,7 +211,7 @@ test("hits fade out within two seconds and the option turns them off", function(
 	w.frame()
 	w.damage("me", "bug", "bug")
 	local first = w.frame()
-	eq(#first, hits().STEPS)
+	eq(#first, 1)
 	for _ = 1, 30 do w.frame() end
 	local held = w.frame()
 	assert(held[1].c[4] < 255 * hits().ALPHA and held[1].c[4] > 0, "fading")

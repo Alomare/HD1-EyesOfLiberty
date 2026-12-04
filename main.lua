@@ -88,6 +88,7 @@ if type(obsidian.after_startup) == "function" then obsidian.after_startup(old_on
 
 -- What other mods get from obsidian.import("alomare.eyesofliberty").
 local export = { version = obsidian.version or "1.0.1" }
+local NO_API = {}
 
 -- Where shots go on screen while third person steers the view: { x, y, aiming, firing, vehicle }, in
 -- pixels from the bottom left (the coordinates of obsidian.ui.canvas). aiming: the aim button is held;
@@ -96,11 +97,17 @@ local export = { version = obsidian.version or "1.0.1" }
 -- there fades with it. armed (since 0.14.0): false while the Helldiver can't shoot (dead, in the
 -- Hellpod, putting in a stratagem, on the map, the death cam); a crosshair drawn there
 -- hides then. In a vehicle (since 1.1.0): the driver of a vehicle with no gun at the seat never
--- reports aiming or firing, and a seat with a gun reports armed only while firing.
+-- reports aiming or firing, and a seat with a gun reports armed only while firing. Since 1.2.4 also
+-- not armed while the game is paused or a menu covers the HUD: Custom Crosshair drew over the pause
+-- menu, as the game's menu cursor it waits for never shows in third person.
 -- nil while the top-down camera is on.
 function export.crosshair()
 	if not state.active or not state.crosshair then return nil end
 	local aiming, firing, armed = state.aiming, state.firing, state.armed ~= false
+	if armed then
+		local ok, shown = pcall(obsidian.module("src/compass").shown, env.api or NO_API)
+		if ok and not shown then armed = false end
+	end
 	if state.vehicle then
 		if state.seat_armed == false then aiming, firing = false, false
 		else armed = armed and state.firing and true or false end

@@ -22,6 +22,7 @@ local M = {}
 local function g(name) return rawget(_G, name) end
 
 M.SPINE = { "spine1", "spine2", "spine3" }
+M.PIECES = { "body_unit", "helmet_unit", "heavy_armor_unit", "all_terrain_boots_unit" } -- not the cape
 M.MAX = 60            -- degrees the body bends at the most, up or down
 M.RATE = 10           -- how fast the bend eases in and out
 M.weight = 0          -- 0 to 1, how far the bend is in
@@ -53,10 +54,17 @@ function M.posed(avatar)
 	return obsidian.module("src/aim").aim_state(cs.current_state)
 end
 
--- Every unit drawn with the Helldiver: its body pieces and what is linked under it.
-local function linked(api, avatar)
+-- Every unit drawn with the Helldiver: its body pieces and what is linked under it, but the cape. The
+-- cape swings on its own, and updating it here set it back to a still pose on some frames while aiming
+-- (seen by the user in 1.2.4: the cape froze in one pose for a frame every few frames); the scene update
+-- moves it with the bent body.
+function M.linked(api, avatar)
 	local U = g("Unit")
 	local list, seen = {}, { [avatar] = true }
+	local slaves = api.game.slaves and api.game.slaves("customization")
+	local c = slaves and slaves[avatar]
+	local s = c and c.state
+	if type(s) == "table" and s.cape_unit ~= nil then seen[s.cape_unit] = true end
 	local function add(u)
 		if u ~= nil and not seen[u] and U.alive(u) then
 			seen[u] = true
@@ -66,11 +74,8 @@ local function linked(api, avatar)
 			for _, k in ipairs(kids) do add(k) end
 		end
 	end
-	local slaves = api.game.slaves and api.game.slaves("customization")
-	local c = slaves and slaves[avatar]
-	local s = c and c.state
 	if type(s) == "table" then
-		for _, k in ipairs({ "body_unit", "helmet_unit", "cape_unit", "heavy_armor_unit", "all_terrain_boots_unit" }) do add(s[k]) end
+		for _, k in ipairs(M.PIECES) do add(s[k]) end
 	end
 	local kids = {}
 	pcall(U.children, avatar, kids)
@@ -165,7 +170,7 @@ function M.apply(env, dt)
 	local world = view.world
 	if world then
 		W.update_unit(world, avatar)
-		for _, u in ipairs(linked(env.api, avatar)) do W.update_unit(world, u) end
+		for _, u in ipairs(M.linked(env.api, avatar)) do W.update_unit(world, u) end
 	end
 	return true
 end

@@ -1,7 +1,7 @@
 -- Compass: in third person, a strip at the top of the screen in the look of Helldivers Arcade's level
 -- bar (the HUD's basicbox_01 panel, 560 design pixels wide), thinner. It scrolls with the camera's
--- heading: the letters N, E, S and W on the cardinal points and a faint short line every TICK degrees,
--- a longer, brighter one on the 45s. A short white line with a thin black outline across the top border marks the middle, and the heading in degrees shows
+-- heading: white letters N, E, S and W on the cardinal points, smaller NE, SE, SW and NW on the 45s, and
+-- a faint short line every TICK degrees between. A short white line with a thin black outline across the top border marks the middle, and the heading in degrees shows
 -- under the strip in the game's body font. Objectives found on the map show at their bearing from the Helldiver, at any distance, with
 -- their map icon in the map's colour: white, grey once complete or while not available yet (the
 -- extraction), red when failed. One still hidden in a search zone doesn't show. The places suitcases
@@ -35,20 +35,22 @@ M.FONT = { path = "fonts/handel_normal", material = "handel_normal" } -- the can
 M.TICK = 5              -- degrees between ticks
 M.ICON = 31             -- objective icon, design pixels
 M.TICK_SHORT = 6        -- design pixels, a line
-M.TICK_LONG = 11        -- on the 45s
 M.ICON_LAYER = 470      -- the map icons on the HUD's gui, over the panel (PANEL_LAYER)
 M.PANEL_LAYER = 466
-M.MARK_W, M.MARK_H = 3, 8  -- design pixels, the line marking the middle
+M.MARK_W, M.MARK_H = 1.5, 4 -- design pixels, the line marking the middle (half of 3 by 8, 2026-12-03)
+M.MARK_RISE = 2         -- design pixels from the top border up to the middle of that line
 M.MARK_EDGE = 1         -- design pixels, its black outline
 M.HEADING_SIZE = 22     -- design pixels
 M.TICK_COLOR = "#ffffff58"
-M.LONG_COLOR = "#ffffffb0"
 M.LAYER = 465           -- under the hurt indicator (470)
 M.TINT = "#ffffffcc"    -- the box, as the Arcade bar
 M.FRAME = "#5d5c56"
 M.GOLD = "#ffc433"
 M.WHITE = "#ffffffff"
 M.LETTERS = { [0] = "N", [90] = "E", [180] = "S", [270] = "W" }
+M.BETWEEN = { [45] = "NE", [135] = "SE", [225] = "SW", [315] = "NW" }
+M.BETWEEN_SIZE = 16     -- design pixels, the letters between the cardinal points
+M.CAP_MID = 0.35        -- the middle of a capital over the baseline, as a share of the size, unmeasured
 M.BOX_UV = { 0.25, 0.01, 0.75, 0.99 }
 M.PING_ICON = "map_marker_ping"
 M.DROP_ICON = "icon_map_objective_bunker_01"
@@ -90,8 +92,8 @@ function M.place(heading, bearing, width, span)
 	return g / span * width, math.abs(g) <= span / 2
 end
 
--- The marks inside the span for a heading: { bearing, kind, label } with kind "letter", "long" (the
--- 45s between the letters) or "tick".
+-- The marks inside the span for a heading: { bearing, kind, label } with kind "letter", "between" (the
+-- 45s between the letters, with their label) or "tick".
 function M.marks(heading, span)
 	span = span or M.SPAN
 	local out = {}
@@ -100,7 +102,7 @@ function M.marks(heading, span)
 		local d = b % 360
 		if math.abs(M.gap(heading, d)) <= span / 2 then
 			if M.LETTERS[d] then out[#out + 1] = { d, "letter", M.LETTERS[d] }
-			elseif d % 45 == 0 then out[#out + 1] = { d, "long" }
+			elseif M.BETWEEN[d] then out[#out + 1] = { d, "between", M.BETWEEN[d] }
 			else out[#out + 1] = { d, "tick" } end
 		end
 	end
@@ -237,7 +239,30 @@ function M.color(hex, C)
 	return C(a, r, g, b)
 end
 
--- The letters and lines of the strip, on the HUD's gui.
+-- The width of a label at a size, and the height of its middle over the baseline: measured once per
+-- label and size (sizes change only with the window).
+local measured = {}
+function M.measure(G, raw, text, size)
+	local by = measured[size]
+	if not by then
+		by = {}
+		measured[size] = by
+	end
+	local got = by[text]
+	if got then return got[1], got[2] end
+	local width, mid = size * 0.6, size * M.CAP_MID
+	if G.text_extents then
+		local ok, low, high = pcall(G.text_extents, raw, text, M.FONT.path, size)
+		if ok and low and high then
+			width = high.x - low.x
+			if high.y > low.y then mid = (low.y + high.y) / 2 end
+		end
+	end
+	by[text] = { width, mid }
+	return width, mid
+end
+
+-- The letters and lines of the strip, on the HUD's gui. A letter is centred on (m.x, m.y).
 local function draw_marks(gui, marks, V2, V3, C)
 	local G = rawget(_G, "Gui")
 	local raw = gui.gui
@@ -245,17 +270,13 @@ local function draw_marks(gui, marks, V2, V3, C)
 		if m.kind == "tick" then
 			gui:rect(V3(m.x, m.y, M.LETTER_LAYER), V2(m.w, m.h), M.color(m.color, C))
 		elseif raw and G and G.text then
-			local width = m.size * 0.6
-			if G.text_extents then
-				local ok, low, high = pcall(G.text_extents, raw, m.text, M.FONT.path, m.size)
-				if ok and low and high then width = high.x - low.x end
-			end
-			local left = m.x - width / 2
+			local width, mid = M.measure(G, raw, m.text, m.size)
+			local left, base = m.x - width / 2, m.y - mid
 			-- A letter crossing an end of the strip isn't drawn, as the canvas's clip dropped it.
 			if not ((m.lo and left < m.lo) or (m.hi and left + width > m.hi)) then
 				local d = math.max(1, floor(m.size / 14))
-				G.text(raw, m.text, M.FONT.path, m.size, M.FONT.material, V3(left + d, m.y - d, M.LETTER_LAYER), C(192, 0, 0, 0))
-				G.text(raw, m.text, M.FONT.path, m.size, M.FONT.material, V3(left, m.y, M.LETTER_LAYER + 1), M.color(m.color, C))
+				G.text(raw, m.text, M.FONT.path, m.size, M.FONT.material, V3(left + d, base - d, M.LETTER_LAYER), C(192, 0, 0, 0))
+				G.text(raw, m.text, M.FONT.path, m.size, M.FONT.material, V3(left, base, M.LETTER_LAYER + 1), M.color(m.color, C))
 			end
 		end
 	end
@@ -327,10 +348,7 @@ function M.shown(api)
 		local ok, cur = pcall(ui.current)
 		if ok and type(cur) == "table" and cur.screen ~= "hud" then return false end
 	end
-	if api.map and api.map.is_open then
-		local ok, open = pcall(api.map.is_open)
-		if ok and open then return false end
-	end
+	if radar.map_hides(api, M.config) then return false end
 	if api.capture and api.capture.busy then
 		local ok, busy = pcall(api.capture.busy)
 		if ok and busy then return false end
@@ -339,6 +357,7 @@ function M.shown(api)
 end
 
 function M.start(env)
+	M.config = env.config
 	local ui = obsidian.ui
 	if type(ui) ~= "table" or type(ui.canvas) ~= "function" then return end
 	local kit = ui.canvas("eyesofliberty_compass", { layer = M.LAYER })
@@ -370,14 +389,12 @@ function M.start(env)
 		local marks = {}
 		for _, m in ipairs(M.marks(heading, span)) do
 			local px = mid + M.place(heading, m[1], tw, span)
-			if m[2] == "letter" then
-				marks[#marks + 1] = { kind = "letter", text = m[3], x = px, y = cy - 7 * s, size = M.LETTER_SIZE * s, color = M.GOLD,
-					lo = tx, hi = tx + tw }
+			if m[2] == "letter" or m[2] == "between" then
+				local size = (m[2] == "letter" and M.LETTER_SIZE or M.BETWEEN_SIZE) * s
+				marks[#marks + 1] = { kind = "letter", text = m[3], x = px, y = cy, size = size, color = M.WHITE, lo = tx, hi = tx + tw }
 			elseif px - s >= tx and px + s <= tx + tw then
-				local long = m[2] == "long"
-				local len = (long and M.TICK_LONG or M.TICK_SHORT) * s
-				marks[#marks + 1] = { kind = "tick", x = px - s, y = cy - len / 2, w = 2 * s, h = len,
-					color = long and M.LONG_COLOR or M.TICK_COLOR }
+				local len = M.TICK_SHORT * s
+				marks[#marks + 1] = { kind = "tick", x = px - s, y = cy - len / 2, w = 2 * s, h = len, color = M.TICK_COLOR }
 			end
 		end
 		M.marks_out = marks
@@ -438,12 +455,12 @@ function M.start(env)
 			kit:poly(big, "#000000ff")
 			kit:poly(small, M.WHITE)
 		end
-		-- The middle: a short white line across the top border, a quarter in the strip and three quarters
-		-- over it, and the heading under the strip; both left out with the Show view angle option off.
+		-- The middle: a short white line across the top border, centred MARK_RISE over it, and the heading
+		-- under the strip; both left out with the Show view angle option off. Whole pixels, so it stays sharp.
 		if config.get("compass_angle") == false then return end
 		kit:layer(M.LAYER + 4)
-		local mw, mh, ow = M.MARK_W * s, M.MARK_H * s, math.max(1, M.MARK_EDGE * s)
-		local my = y + bh - mh / 4
+		local mw, mh, ow = math.max(1, floor(M.MARK_W * s + 0.5)), math.max(1, floor(M.MARK_H * s + 0.5)), math.max(1, floor(M.MARK_EDGE * s + 0.5))
+		local my = y + bh + M.MARK_RISE * s - mh / 2
 		kit:rect(mid - mw / 2 - ow, my - ow, mw + 2 * ow, mh + 2 * ow, "#000000ff")
 		kit:rect(mid - mw / 2, my, mw, mh, M.WHITE)
 		-- The heading under the strip.

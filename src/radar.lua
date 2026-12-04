@@ -112,6 +112,16 @@ function M.band_share(k, bands)
 	return M.INNER + (1 - M.INNER) * k / (bands - 1)
 end
 
+-- Whether the open map hides the mod's HUD (compass, pings, rings, hurt and ammo bars): only with the
+-- HUD on the map option off (`config`, the mod's options). The game keeps its own HUD up over the map.
+function M.map_hides(api, config)
+	if not config or config.get("hud_on_map") ~= false then return false end
+	local map = api and api.map
+	if not (map and map.is_open) then return false end
+	local ok, open = pcall(map.is_open)
+	return ok and open == true
+end
+
 -- Whether the game stands still: paused (the game's own PAUSED, which Obsidian API's time_scale sets
 -- for a stop), time stopped through the API, or the players frozen through its freeze effect.
 function M.paused(api)
@@ -166,10 +176,7 @@ function M.start(env)
 			local cur = ui.current()
 			if type(cur) == "table" and cur.screen ~= "hud" then return false end
 		end
-		if api.map and api.map.is_open then
-			local ok, open = pcall(api.map.is_open)
-			if ok and open then return false end
-		end
+		if M.map_hides(api, env.config) then return false end
 		if api.capture and api.capture.busy then
 			local ok, busy = pcall(api.capture.busy)
 			if ok and busy then return false end

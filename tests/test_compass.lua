@@ -27,19 +27,35 @@ return {
 		eq(c.gap(10, 350), -20, "past north to the left")
 	end },
 
-	{ "letters on the cardinal points, longer lines on the 45s between, short ones on the rest", function()
+	{ "a letter is centred on the strip by its measured middle, measured once per size", function()
+		local c = compass()
+		local asked = 0
+		local G = { text_extents = function(_, text, _, size)
+			asked = asked + 1
+			return { x = 0, y = -2 }, { x = 10, y = 12 }
+		end }
+		local w, mid = c.measure(G, "raw", "N", 19.5)
+		eq(w, 10) eq(mid, 5)
+		c.measure(G, "raw", "N", 19.5)
+		eq(asked, 1, "kept")
+		local _, guess = c.measure({}, "raw", "NE", 30)
+		eq(guess, 30 * c.CAP_MID, "unmeasured: a share of the size")
+		eq(c.BETWEEN_SIZE < c.LETTER_SIZE, true, "the letters between are smaller")
+	end },
+
+	{ "letters on the cardinal points, two-letter ones on the 45s between, short lines on the rest", function()
 		local c = compass()
 		local by = {}
 		for _, m in ipairs(c.marks(0)) do by[m[1]] = m end
 		eq(by[0][3], "N")
-		eq(by[45][2], "long")
-		eq(by[315][2], "long")
+		eq(by[45][2], "between") eq(by[45][3], "NE")
+		eq(by[315][2], "between") eq(by[315][3], "NW")
 		eq(by[15][2], "tick")
 		eq(by[90], nil, "east is past the edge of a 120 degree span")
 		local east = {}
 		for _, m in ipairs(c.marks(90)) do east[m[1]] = m end
 		eq(east[90][3], "E")
-		eq(east[135][2], "long")
+		eq(east[135][3], "SE")
 		eq(c.heading_text(359.7), "0", "whole degrees, 360 is 0")
 		eq(c.heading_text(87.2), "87")
 		eq(by[5][2], "tick", "a short line every 5 degrees")

@@ -41,6 +41,13 @@ M.LANDED = 1.5   -- metres: a pod whose parts are all this close to its root has
 -- come from way up, as fast as it takes). Scaling the unit did the same but stretched the shell and
 -- its explosion with it (seen in game, 2026-11-23).
 M.STRETCH = 10
+-- Shells that keep the game's speed: the Shredder Missile Strike (the user, 2026-12-03).
+M.UNSTRETCHED = { ["gameobjects/gameobject_missilestrike"] = true }
+
+-- Whether a shell spawned from `path` falls STRETCH times as fast.
+function M.stretched(path)
+	return M.STRETCH > 1 and M.SHELLS[path] == true and not M.UNSTRETCHED[path]
+end
 M.SHELL_TIME = 6 -- seconds a shell is watched at the most
 M.POD_TIME = 4   -- seconds a pod is watched at the most
 
@@ -238,7 +245,7 @@ function M.start(env)
 		end)
 		if not ok then return original(world, path, position, rotation, ...) end
 		local unit = original(world, path, position, q, ...)
-		if unit ~= nil and M.STRETCH > 1 then
+		if unit ~= nil and M.stretched(path) then
 			pcall(function()
 				M.shells[#M.shells + 1] = { unit = unit, world = world, t = clock, nodes = M.top_nodes(g("Unit"), unit), last = {} }
 			end)

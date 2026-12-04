@@ -10,6 +10,7 @@ Usage: python tools/build_hud.py
             they are, 32 by 32
   eol_ring  the ring where a throw lands, white, 256 by 256
   eol_hurt  the edges of the screen for Hurt feedback, white, stretched over the whole window
+  eol_hit   a hit direction bar, white, fading outward along x, 128 by 32
 
 Writes res/hud_*.texture and res/hud.material, and internal/hud_preview.png. Needs Pillow and numpy,
 and Minediver's CLI for the cursor (MINEDIVER, or the debug build beside this project).
@@ -148,6 +149,15 @@ def hurt(w=512, h=288):
     return white(a)
 
 
+def hit(w=128, h=32):
+    """A hit direction bar laid along x: full at the inner end (left), down to a fifth at the outer end,
+    as one smooth gradient, with edges a texel soft so the turned bar draws without jaggies."""
+    y, x = np.mgrid[0:h, 0:w] + 0.5
+    along = 1 - 0.8 * (x / w)
+    edge = np.clip(np.minimum(np.minimum(x, w - x), np.minimum(y, h - y)) / 1.5, 0, 1)
+    return white(along * edge)
+
+
 def material(names):
     records = []
     for sprite in names:
@@ -160,7 +170,7 @@ def material(names):
 
 def main():
     images = {sprite: game_cursor(name) for sprite, name in CURSORS.items()}
-    images.update({"eol_ring": ring(), "eol_hurt": hurt()})
+    images.update({"eol_ring": ring(), "eol_hurt": hurt(), "eol_hit": hit()})
     RES.mkdir(exist_ok=True)
     for sprite, image in images.items():
         (RES / f"hud_{sprite[4:]}.texture").write_bytes(dds_rgba(image))

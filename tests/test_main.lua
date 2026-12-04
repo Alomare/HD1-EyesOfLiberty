@@ -63,6 +63,13 @@ return {
 		KEYS.swap_shoulder.fn()
 		local c = export.crosshair()
 		eq(c.x, 960) eq(c.y, 540) eq(c.aiming, false) eq(c.firing, false) eq(c.vehicle, false)
+		-- A menu over the HUD (the pause menu): a crosshair drawn by another mod hides.
+		local ui = obsidian.ui
+		obsidian.ui = { current = function() return { screen = "pause" } end }
+		eq(export.crosshair().armed, false, "a menu over the HUD")
+		obsidian.ui = { current = function() return { screen = "hud" } end }
+		eq(export.crosshair().armed, c.armed, "the HUD again")
+		obsidian.ui = ui
 		eq(export.claim_crosshair("alomare.customcrosshair"), true)
 		local cross = obsidian.module("src/crosshair")
 		eq(cross.visible({ state = { active = true, crosshair = c, claimed_by = "alomare.customcrosshair" } }), false)

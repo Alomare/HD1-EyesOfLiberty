@@ -11,6 +11,7 @@
 -- of the player who called it in.
 local scoped = obsidian.module("src/scoped")
 local radar = obsidian.module("src/radar")
+local art = obsidian.module("src/art")
 
 local M = {}
 
@@ -23,12 +24,11 @@ M.MERGE = 25         -- degrees: a hit this close to a bar of the same kind rene
 M.RADIUS = 0.15      -- from the crosshair to the inner end of a bar, as a share of the screen height
 M.LENGTH = 0.075     -- bar length, same share
 M.WIDTH = 0.022      -- bar width, same share
-M.STEPS = 4          -- pieces each bar fades outward in
 M.LAYER = 470        -- under the enemy indicators (480)
 M.COLORS = { health = { 230, 40, 30 }, shield = { 255, 210, 40 }, vehicle = { 255, 255, 255 } }
 M.DAMAGE = { do_damage = true, request_do_damage = true, set_hitpoints = true }
 
-local atan2, deg, abs, min = math.atan2, math.deg, math.abs, math.min
+local atan2, deg, abs, min, floor = math.atan2, math.deg, math.abs, math.min, math.floor
 
 -- Pure parts ----------------------------------------------------------------------------------------
 
@@ -78,34 +78,24 @@ function M.way(px, py, x, y)
 	return deg(atan2(x - px, y - py))
 end
 
--- Piece k (0 to n - 1) of a bar pointing outward from (cx, cy) at angle theta: the bar runs from r0 to
--- r1 pixels out and is `half` wide each side. Written into `out` { x1, y1, ... x4, y4 }.
-function M.bar_piece(out, cx, cy, theta, r0, r1, half, k, n)
-	local ux, uy = math.cos(theta), math.sin(theta)
-	local px, py = -uy, ux
-	local a = r0 + (r1 - r0) * k / n
-	local b = r0 + (r1 - r0) * (k + 1) / n
-	out[1], out[2] = cx + ux * a + px * half, cy + uy * a + py * half
-	out[3], out[4] = cx + ux * b + px * half, cy + uy * b + py * half
-	out[5], out[6] = cx + ux * b - px * half, cy + uy * b - py * half
-	out[7], out[8] = cx + ux * a - px * half, cy + uy * a - py * half
-	return out
-end
-
--- How strong piece k of n is next to the inner end: the bar fades outward.
-function M.piece_share(k, n)
-	return 1 - 0.8 * k / n
-end
-
 -- The game -----------------------------------------------------------------------------------------
 
 local function g(name) return rawget(_G, name) end
 
+-- A bar pointing outward from (cx, cy) at angle theta (radians, x right, y up), from r0 to r1 pixels out
+-- and `half` wide each side: "eol_hit" of the mod's art (white, fading outward as a smooth gradient),
+-- laid along x from the middle and turned about it, one draw a bar. Gui rotations turn clockwise (see
+-- src/edge.lua), so the turn is -theta. Until 1.2.4 the bar was four flat pieces, banded.
+function M.draw_bar(gui, cx, cy, theta, r0, r1, half, a, r, gc, b)
+	local V2, V3, C = g("Vector2"), g("Vector3"), g("Color")
+	local at = V3(cx + r0, cy - half, 0)
+	g("Gui").bitmap_3d_uv(gui, "eol_hit", V2(0, 0), V2(1, 1), g("Rotation2D")(at, -theta, V3(cx, cy, 0)), V3(0, 0, 0), M.LAYER,
+		V2(r1 - r0, 2 * half), C(a, r, gc, b))
+end
+
 function M.start(env)
 	local ui = obsidian.ui
-	if type(ui) ~= "table" or type(ui.canvas) ~= "function" then return end
-	local kit = ui.canvas("eyesofliberty_hits", { layer = M.LAYER })
-	if not kit then return end
+	if type(ui) ~= "table" then return end
 
 	local config = env.config
 	local on = config.get("hit_indicators") ~= false
@@ -114,8 +104,6 @@ function M.start(env)
 	local slots = {}
 	for i = 1, M.SLOTS do slots[i] = { on = false, age = 0, way = 0, x = 0, y = 0 } end
 	local mine = { avatar = nil, seat = nil }
-	local piece = { 0, 0, 0, 0, 0, 0, 0, 0 }
-	local fill = { 255, 255, 255, 255 }
 
 	local function alive(u)
 		local U = g("Unit")
@@ -180,10 +168,7 @@ function M.start(env)
 			local cur = ui.current()
 			if type(cur) == "table" and cur.screen ~= "hud" then return false end
 		end
-		if api.map and api.map.is_open then
-			local ok, open = pcall(api.map.is_open)
-			if ok and open then return false end
-		end
+		if radar.map_hides(api, config) then return false end
 		return true
 	end
 
@@ -215,6 +200,8 @@ function M.start(env)
 		local f, up = Q.forward(rot), Q.up(rot)
 		local hx, hy = radar.heading(f.x, f.y, f.z, up.x, up.y)
 		if not hx then return end
+		local gui = art.gui()
+		if not gui then return end
 		local w, h, x0, y0 = cm.viewport:window()
 		x0, y0 = x0 or 0, y0 or 0
 		local p = U.world_position(me, 0)
@@ -239,12 +226,8 @@ function M.start(env)
 				if dx * dx + dy * dy > 0.25 then
 					local strength = M.strength(s.age) * M.ALPHA
 					local color = M.COLORS[s.kind] or M.COLORS.health
-					fill[1], fill[2], fill[3] = color[1], color[2], color[3]
 					local theta = radar.screen_angle(radar.bearing(dx, dy, hx, hy))
-					for k = 0, M.STEPS - 1 do
-						fill[4] = strength * M.piece_share(k, M.STEPS) * 255
-						kit:poly(M.bar_piece(piece, cx, cy, theta, r0, r1, half, k, M.STEPS), fill)
-					end
+					M.draw_bar(gui, cx, cy, theta, r0, r1, half, floor(strength * 255 + 0.5), color[1], color[2], color[3])
 				end
 			end
 		end

@@ -3,7 +3,7 @@
 -- draws only the materials it was made with.
 --
 -- Sprites: "eol_aim", "eol_idle" and "eol_step1" to "eol_step5" (the game's aiming cursors),
--- "eol_ring" (a white ring) and "eol_hurt" (the edges of the screen). Each is drawn whole, tinted by
+-- "eol_ring" (a white ring), "eol_hurt" (the edges of the screen) and "eol_hit" (a hit direction bar). Each is drawn whole, tinted by
 -- the colour of the draw.
 local M = {}
 

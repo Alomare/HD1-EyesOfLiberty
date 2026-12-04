@@ -12,6 +12,7 @@
 local scoped = obsidian.module("src/scoped")
 local shake = obsidian.module("src/shake")
 local art = obsidian.module("src/art")
+local radar = obsidian.module("src/radar")
 
 local M = {}
 
@@ -120,10 +121,7 @@ function M.start(env)
 			local ok, cur = pcall(ui.current)
 			if ok and type(cur) == "table" and cur.screen ~= "hud" then return true end
 		end
-		if api.map and api.map.is_open then
-			local ok, open = pcall(api.map.is_open)
-			if ok and open then return true end
-		end
+		if radar.map_hides(api, config) then return true end
 		if api.capture and api.capture.busy then
 			local ok, busy = pcall(api.capture.busy)
 			if ok and busy then return true end

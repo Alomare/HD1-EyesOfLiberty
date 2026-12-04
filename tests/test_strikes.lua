@@ -72,6 +72,14 @@ return {
 		near(f.x * f.x + f.y * f.y + f.z * f.z, 1, "a unit", 1e-12)
 	end },
 
+	{ "the Shredder Missile Strike keeps the game's speed, other shells fall faster", function()
+		local s = strikes()
+		eq(s.stretched("gameobjects/gameobject_missilestrike"), false)
+		eq(s.stretched("gameobjects/gameobject_artillery"), true)
+		eq(s.stretched("gameobjects/gameobject_railcannon_strike"), true)
+		eq(s.stretched("gameobjects/something_else"), false)
+	end },
+
 	{ "a falling shell goes STRETCH times as far out, once per placing by the animation", function()
 		local s = strikes()
 		local at = { [1] = { x = 0, y = -1, z = 18 }, [2] = { x = 0, y = 0, z = 0 } }

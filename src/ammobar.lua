@@ -14,6 +14,7 @@
 -- 1.5 unit border, times 1.5, times the HUD scale); the bar sits RADIUS of the screen height from the
 -- crosshair, past the enemy indicators (0.11) and inside the hit bars (0.15). Scale multiplies both.
 local look = obsidian.module("src/ammo_look")
+local radar = obsidian.module("src/radar")
 
 local M = {}
 
@@ -196,7 +197,7 @@ function M.start(env)
 		local game = api.game.state and api.game.state()
 		local hud = game and game.hud
 		if hud and (hud.hidden or hud.enabled == false) then return end
-		if api.map and api.map.is_open and api.map.is_open() then return end
+		if radar.map_hides(api, env.config) then return end
 		if api.effects and api.effects.is_on and api.effects.is_on("photo_mode") then return end
 		-- At the middle of the view: the crosshair moves with the weapon (src/ergo.lua), the bar stays.
 		local cross = state.crosshair and (state.centre or state.crosshair)
