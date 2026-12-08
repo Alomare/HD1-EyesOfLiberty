@@ -137,7 +137,7 @@
       "choices": [ { "id": "right", "label": { "en": "Right" } }, { "id": "left", "label": { "en": "Left" } } ],
       "group": "camera", "part": "view", "scope": "client",
       "label": { "en": "Shoulder" },
-      "description": { "en": "The side of the Helldiver the camera sits on. The swap key, or a tap of the right stick on a gamepad, changes it in a mission. A mech camera starts on the same side; in any vehicle the swap key moves the camera from left to the middle to right." } },
+      "description": { "en": "The side of the Helldiver the camera sits on. The swap key, or on gamepads a tap of the left stick while aiming, changes it in a mission. A mech camera starts on the same side; in any vehicle the swap key moves the camera from left to the middle to right." } },
     { "id": "foot_distance", "type": "number", "default": 3, "min": 1, "max": 10, "step": 0.5,
       "group": "camera", "part": "view", "scope": "client",
       "label": { "en": "Distance on foot (m)" },

@@ -212,16 +212,22 @@ function M.read_input(self, unit, ctx, shared, dt)
 			throw = pad_throw > 0.1
 		end
 	end
-	-- A tap of the right stick swaps the shoulder. The game's pad layout reads that button as
-	-- push_to_talk, held (controller_settings.lua), and its press only on a Vita, so a short tap is
-	-- free: the swap comes when the button lets go within M.TAP seconds, and talking doesn't swap.
+	-- A tap of the left stick while aiming swaps the shoulder. The right stick's click was the swap until
+	-- 1.2.4, but players bind melee there. The game's pad layout reads the left stick's click as
+	-- sprint_button, held, and latches sprint_pressed from its press (FilterSticky, controller_settings.lua);
+	-- a sprint isn't wanted while aiming, so a click that starts while aiming doesn't sprint (M.hold_sprint).
+	-- The swap comes when the button lets go within M.TAP seconds, pressed and let go while aiming.
 	local swap = false
 	if active and not kbm then
-		local held = type(data.push_to_talk) == "number" and data.push_to_talk > 0.5 or data.push_to_talk == true
+		local held = type(data.sprint_button) == "number" and data.sprint_button > 0.5 or data.sprint_button == true
 		if held then
+			if M.stick_held == nil then
+				M.stick_aimed = pad_aim == true
+				M.calm_sprint = M.stick_aimed
+			end
 			M.stick_held = (M.stick_held or 0) + (dt or 0)
 		else
-			swap = look and M.stick_held ~= nil and M.stick_held <= M.TAP or false
+			swap = look and pad_aim == true and M.stick_aimed == true and M.stick_held ~= nil and M.stick_held <= M.TAP or false
 			M.stick_held = nil
 		end
 	end
@@ -257,7 +263,20 @@ function M.pad_buttons(data, input)
 	return true
 end
 
--- The swap key, or a click of the right stick: the other shoulder on foot, in a vehicle the next of
+-- After a left stick click that started while a pad aimed (M.read_input), the sprint the game takes from
+-- it is held back until the game lets it go: at once for a held sprint, when the latch ends for a
+-- latched one. A click outside aim sprints as the game has it.
+function M.hold_sprint(data, input)
+	if type(data) ~= "table" or not M.calm_sprint or not input or input.kbm then return false end
+	if not data.sprint then
+		if not M.stick_held then M.calm_sprint = false end
+		return false
+	end
+	data.sprint, data.sprint_amount = false, 0
+	return true
+end
+
+-- The swap key, or a click of the left stick while aiming: the other shoulder on foot, in a vehicle the next of
 -- left, middle and right.
 function M.swap_shoulder(state)
 	if state.vehicle then

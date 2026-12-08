@@ -112,11 +112,50 @@ return {
 		local mouse = cam.read_input(nil, "me", { state = { pad_number = 99, has_focus = true,
 			input_data = { is_active = true, fire_button = 0, throw = 0, left_trigger = 1 } } }, false, 0.016)
 		eq(mouse.pad_aim, nil, "keyboard and mouse untouched")
-		eq(read({ push_to_talk = 1 }).swap, false, "pressed: not yet")
-		eq(read({ push_to_talk = 0 }).swap, true, "a right stick tap swaps the shoulder")
-		eq(read({ push_to_talk = 0 }).swap, false, "once")
-		for _ = 1, 30 do read({ push_to_talk = 1 }) end
-		eq(read({ push_to_talk = 0 }).swap, false, "holding it to talk doesn't swap")
+		E.remove()
+	end },
+
+	{ "a left stick tap while aiming swaps the shoulder and doesn't sprint", function()
+		local e = E.install()
+		local cam = obsidian.module("src/camera")
+		local function read(data)
+			data.is_active = true
+			data.fire_button = data.fire_button or 0
+			data.throw = data.throw or 0
+			return cam.read_input(nil, "me", { state = { pad_number = 0, input_data = data, has_focus = true } }, false, 0.016)
+		end
+		local AIM = 1
+		eq(read({ push_to_talk = 1, left_trigger = AIM }).swap, false)
+		eq(read({ push_to_talk = 0, left_trigger = AIM }).swap, false, "the right stick no longer swaps (melee there)")
+		eq(read({ sprint_button = 1 }).swap, false)
+		eq(read({ sprint_button = 0 }).swap, false, "a left stick tap outside aim only sprints")
+		local q = { sprint = true, sprint_amount = 1 }
+		eq(cam.hold_sprint(q, { kbm = false }), false, "and its sprint stays")
+		eq(q.sprint, true)
+		local input = read({ sprint_button = 1, left_trigger = AIM })
+		eq(input.swap, false, "pressed: not yet")
+		q = { sprint = true, sprint_amount = 1 }
+		eq(cam.hold_sprint(q, input), true, "the click while aiming doesn't sprint")
+		eq(q.sprint, false) eq(q.sprint_amount, 0)
+		input = read({ sprint_button = 0, left_trigger = AIM })
+		eq(input.swap, true, "let go while aiming: the shoulder swaps")
+		eq(read({ sprint_button = 0, left_trigger = AIM }).swap, false, "once")
+		-- The game latched sprint from that click: held back after the aim ends, until the latch goes.
+		input = read({ sprint_button = 0 })
+		q = { sprint = true, sprint_amount = 0 }
+		eq(cam.hold_sprint(q, input), true, "the latched sprint stays held back")
+		eq(q.sprint, false)
+		q = { sprint = false, sprint_amount = 0 }
+		cam.hold_sprint(q, input)
+		q = { sprint = true, sprint_amount = 1 }
+		eq(cam.hold_sprint(q, input), false, "once the latch went, sprint is the game's again")
+		eq(q.sprint, true)
+		read({ sprint_button = 1, left_trigger = AIM })
+		eq(read({ sprint_button = 0 }).swap, false, "aim let go before the stick: no swap")
+		for _ = 1, 30 do read({ sprint_button = 1, left_trigger = AIM }) end
+		eq(read({ sprint_button = 0, left_trigger = AIM }).swap, false, "a long hold doesn't swap")
+		read({ sprint_button = 1 })
+		eq(read({ sprint_button = 0, left_trigger = AIM }).swap, false, "pressed before aiming: no swap")
 		E.remove()
 	end },
 

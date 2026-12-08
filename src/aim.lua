@@ -341,6 +341,7 @@ function M.start(env)
 	obsidian.hook("InputComponent", "queue_command_master", function(original, self, unit, component, command, data, ...)
 		if component == "character" and command == "input" and live() and unit == camera.input.unit then
 			pcall(camera.pad_buttons, data, camera.input)
+			pcall(camera.hold_sprint, data, camera.input)
 			pcall(M.steer, data, camera.input, env.view, state.aim_point)
 			pcall(M.gate_wheel, data, camera.input, env, camera)
 		end

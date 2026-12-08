@@ -2,6 +2,10 @@
 
 New, changed, fixed or removed features, one line each, brief and direct. The section for a release becomes the release notes.
 
+## Next
+
+- Changed: On gamepads, a tap of the left stick while aiming swaps the camera shoulder, and that click does not sprint. Before, a tap of the right stick swapped it, also when melee was bound there.
+
 ## 1.2.4
 
 - Fixed: Candidate fix, not yet confirmed by players: in third person with the Laser sight perk or the Recoilless Rifle, the game crashed when the Helldiver died.

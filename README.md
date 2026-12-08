@@ -20,7 +20,7 @@ Third Person Camera replaces 28 game scripts, so mods that change the same parts
 
 **F8** switches between the top-down camera and third person. **H** swaps shoulders. **F** pings what the crosshair is on. The keys can be changed in Obsidian.
 
-On gamepads, the right stick turns the camera and holding the left trigger aims. While aiming, the reload button throws grenades. Tapping the right stick swaps shoulders. While the death cam follows allies, left and right click switch between them.
+On gamepads, the right stick turns the camera and holding the left trigger aims. While aiming, the reload button throws grenades. Tapping the left stick while aiming swaps shoulders; that click does not sprint. While the death cam follows allies, left and right click switch between them.
 
 ## Playing with others
 
