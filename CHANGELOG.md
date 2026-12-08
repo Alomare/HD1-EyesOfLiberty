@@ -5,6 +5,7 @@ New, changed, fixed or removed features, one line each, brief and direct. The se
 ## Next
 
 - Changed: On gamepads, a tap of the left stick while aiming swaps the camera shoulder, and that click does not sprint. Before, a tap of the right stick swapped it, also when melee was bound there.
+- New: The options, keys and session features in Obsidian now read in Brazilian Portuguese, Simplified Chinese, French, Spanish and Russian, following the language of Obsidian. Before, they were in English only.
 
 ## 1.2.4
 
