@@ -215,7 +215,8 @@ function M.start(env)
 		else
 			cx, cy = x0 + w / 2, y0 + h / 2
 		end
-		local r0, r1, half = M.RADIUS * h, (M.RADIUS + M.LENGTH) * h, M.WIDTH * h / 2
+		local tall = radar.tall(h)
+		local r0, r1, half = M.RADIUS * tall, (M.RADIUS + M.LENGTH) * tall, M.WIDTH * tall / 2
 		for _, s in ipairs(slots) do
 			if s.on then
 				if s.follow and alive(s.unit) then

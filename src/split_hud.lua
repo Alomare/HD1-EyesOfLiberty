@@ -1,13 +1,20 @@
 -- The HUD of split screen: each view has a Hud of the game's in an overlay world of its own, which draws
 -- one card, its player's, where the card of a single player sits, at the size it has without split
 -- screen. The game's own Hud stays as the one the components talk to, and draws nothing.
+--
+-- What tells every player the same shows once, over the whole window, where a single player has it: the
+-- objectives, "objective completed", the stratagems on their way, the hints, the warnings of the
+-- extraction and the mod's alarm. M.whole is the overlay world for it, over the views.
 local scoped = obsidian.module("src/scoped")
 local layout = obsidian.module("src/split_layout")
+local menu = obsidian.module("src/split_menu")
 local M = {}
 
 local g = function(name) return rawget(_G, name) end
-M.OBJECTIVES_DOWN = 0   -- layout units the objective list sits lower, under the compass
 M.drawing = nil         -- the slot whose Hud draws now
+M.whole = nil           -- { view, world, hd_gui, gui_manager }: the layer over the whole window
+M.told = false          -- whether this frame's shared drawings are done: the first Hud to draw does them
+M.WHOLE = "eol_split_whole"
 
 local function user_scale()
 	local ok, v = pcall(function() return g("SaveManager"):get("ui_scale") end)
@@ -22,7 +29,7 @@ local function gui_update(self)
 	local at = self.eol_at
 	if at and at.w == w and at.h == h and at.W == W and at.H == H and at.user == user then return end
 	local fit = layout.hud(w, h, W, H, user)
-	self.eol_at, self.eol_fit = { w = w, h = h, W = W, H = H, user = user }, fit
+	self.eol_at = { w = w, h = h, W = W, H = H, user = user }
 	self.screen_resolution.width, self.screen_resolution.height = w, h
 	self.ui_scale_resolution, self.ui_scale_user, self.ui_scale = fit.by_window, user, fit.scale
 	self.resolution_offset_x, self.resolution_offset_y = fit.x, fit.y
@@ -101,6 +108,51 @@ local function take_over(hud, index)
 	hud:add_extra_clip_region_materials(hud.map_hd_gui[index])
 end
 
+-- The layer over the whole window, made with the views and as large as the window.
+function M.open_whole(layer, state)
+	local App, WM, HG = g("Application"), g("WorldManager"), g("HdGui")
+	local proxy = WM:new_world_proxy(M.WHOLE, App.DISABLE_PHYSICS, App.DISABLE_SOUND)
+	local vp = proxy:create_viewport(M.WHOLE, "overlay")
+	vp:set_shading_environment("core/rendering/default_outdoor")
+	vp:set_layer(layer)
+	vp:set_active(true)
+	local gui = HG(M.WHOLE, "hud_gui", { "hud/hud", "fonts/fonts" })
+	gui:add_fonts(g("FontSettings").fonts)
+	gui:set_current_font("body_large")
+	M.whole = { view = vp, world = proxy:get_world(), hd_gui = gui, gui_manager = menu.make_gui(M.WHOLE, state) }
+end
+
+function M.close_whole()
+	local whole = M.whole
+	if not whole then return end
+	M.whole = nil
+	pcall(function() whole.gui_manager:destroy() end)
+	pcall(function() g("WorldManager"):destroy_world(M.WHOLE) end)
+end
+
+-- Runs a drawing that is the same for everybody on the whole window's gui: once a frame, by the first
+-- Hud that draws. Out of a view's Hud it runs as it is.
+local function for_all(key, original, self, gui, ...)
+	local slot = M.drawing
+	if not (slot and M.whole and gui == (slot.hud and slot.hud.hd_gui)) then return original(self, gui, ...) end
+	if M.told[key] then return end
+	M.told[key] = true
+	return original(self, M.whole.hd_gui, ...)
+end
+
+-- Runs fn(...) with the fields of a state set to other values (false for nil).
+local function with_fields(st, fields, fn, ...)
+	local before = {}
+	for k, v in pairs(fields) do
+		before[k] = st[k]
+		st[k] = v or nil
+	end
+	local r = scoped.pack(pcall(fn, ...))
+	for k in pairs(fields) do st[k] = before[k] end
+	if not r[1] then error(r[2], 0) end
+	return unpack(r, 2, r.n)
+end
+
 -- The card of the slot's player keeps its state (the zoom and the pan of the map among it) in the table
 -- the game's Hud has for that player, where Obsidian API reads it. index nil gives it back.
 function M.share_info(slot, hud, real, index)
@@ -134,16 +186,20 @@ local function mirror(slot, real)
 		of = setmetatable({}, { __mode = "k" })
 		slot.mirrors = of
 	end
-	local n = #real.plugins
-	for i = 1, n do
+	local alive, n = g("Unit").alive, 0
+	for i = 1, #real.plugins do
 		local entry = real.plugins[i]
-		local m = of[entry]
-		if not m then
-			m = { callback = entry.callback, require_inside_screen = entry.require_inside_screen, unit = entry.unit,
-				is_inside_screen_delegate = entry.is_inside_screen_delegate, id = entry.id, inside_screen = true }
-			of[entry] = m
+		-- Some components leave the callback of a unit that is gone, and not every callback looks.
+		if entry.unit == nil or alive(entry.unit) then
+			local m = of[entry]
+			if not m then
+				m = { callback = entry.callback, require_inside_screen = entry.require_inside_screen, unit = entry.unit,
+					is_inside_screen_delegate = entry.is_inside_screen_delegate, id = entry.id, inside_screen = true }
+				of[entry] = m
+			end
+			n = n + 1
+			list[n] = m
 		end
-		list[i] = m
 	end
 	for i = #list, n + 1, -1 do list[i] = nil end
 end
@@ -158,6 +214,43 @@ local function drop_dead(real)
 		table.remove(list, look)
 	else
 		look = look + 1
+	end
+end
+
+-- Reading the place of a unit that is gone ends the game, and with several views the game's code and the
+-- mod's run in more places a frame than the game was made for. While split screen is on such a read
+-- answers the middle of the level instead, and the log says once where it came from.
+local GUARDED = { "world_position", "world_rotation", "world_pose" }
+local EMPTY = {
+	world_position = function() return g("Vector3").zero() end,
+	world_rotation = function() return g("Quaternion").identity() end,
+	world_pose = function() return g("Matrix4x4").identity() end,
+}
+local guarded = nil
+function M.guard(on)
+	local U = g("Unit")
+	if on and not guarded then
+		local alive, told = U.alive, {}
+		guarded = {}
+		for _, name in ipairs(GUARDED) do
+			local original, empty = U[name], EMPTY[name]
+			local function safe(unit, node)
+				if alive(unit) then return original(unit, node) end
+				local where = debug.traceback("", 2)
+				if not told[where] then
+					told[where] = true
+					obsidian.log("Eyes of Liberty: split screen: Unit." .. name .. " of a unit that is gone, from" .. where:sub(1, 700))
+				end
+				return empty()
+			end
+			guarded[name] = { original, safe }
+			U[name] = safe
+		end
+	elseif guarded and not on then
+		for name, pair in pairs(guarded) do
+			if U[name] == pair[2] then U[name] = pair[1] end
+		end
+		guarded = nil
 	end
 end
 
@@ -176,6 +269,8 @@ function M.frame(slots, real, dt, players)
 	real.const_vector_zero = g("Vector3").zero()
 	real.players = players
 	drop_dead(real)
+	M.told = {}
+	if M.whole then M.whole.hd_gui:update() end
 	local cm = g("CameraManager")
 	for _, slot in ipairs(slots) do
 		local hud = slot.hud
@@ -199,19 +294,24 @@ end
 
 function M.start(env)
 	local V = env.VIEW
-	-- What counts from the right and the top edge: the objectives, and the stratagems on their way.
-	-- Their timers run once a frame, for the first view.
-	obsidian.hook("MissionManager", "draw_ui", function(original, self, gui, dt, ...)
-		local slot = M.drawing
-		local fit = slot and gui == (slot.hud and slot.hud.hd_gui) and gui.eol_fit
-		if not fit then return original(self, gui, dt, ...) end
-		if slot.k > 1 then dt = 0 end
-		return moved(gui, fit.dx, fit.dy - M.OBJECTIVES_DOWN * fit.scale, original, self, gui, dt, ...)
+	obsidian.hook("MissionManager", "draw_ui", function(original, ...) return for_all("mission", original, ...) end, V)
+	obsidian.hook("StratagemComponent", "draw_ui", function(original, ...) return for_all("stratagems", original, ...) end, V)
+	obsidian.hook("HintManager", "update", function(original, self, dt, gui_manager, ...)
+		return original(self, dt, M.whole and M.whole.gui_manager or gui_manager, ...)
 	end, V)
-	obsidian.hook("StratagemComponent", "draw_ui", function(original, self, gui, dt, ...)
+	-- The extraction beacon says "extraction abandoned" and "too far away" to everybody; its arrows, its
+	-- timer and its line sit over it in the level, so each view has those.
+	local WARNINGS = { extraction_abandoned_timer = false, too_far_away_timer = false }
+	local PLACED = { interacting_unit = false, activated = false, enabled = false }
+	obsidian.hook("ExtractBeaconComponent", "draw_ui", function(original, self, what, gui, dt, ...)
 		local slot = M.drawing
-		if not (slot and gui == (slot.hud and slot.hud.hd_gui) and gui.eol_fit) then return original(self, gui, dt, ...) end
-		return scoped.swap(gui.design_resolution, "height", gui.screen_resolution.height / gui.ui_scale_resolution, original, self, gui, dt, ...)
+		local st = type(what) == "table" and type(what[2]) == "table" and what[2].state
+		if not (slot and M.whole and type(st) == "table") then return original(self, what, gui, dt, ...) end
+		if not M.told[st] and (st.extraction_abandoned_timer or st.too_far_away_timer) then
+			M.told[st] = true
+			with_fields(st, PLACED, original, self, what, M.whole.hd_gui, dt, ...)
+		end
+		return with_fields(st, WARNINGS, original, self, what, gui, dt, ...)
 	end, V)
 	obsidian.hook("Hud", "draw_health_bar", function(original, self, dt, ...)
 		if M.drawing and M.drawing.k > 1 then dt = 0 end

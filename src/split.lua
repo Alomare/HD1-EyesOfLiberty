@@ -48,7 +48,12 @@ local function api_of(slot)
 	local api = env.api
 	local game = setmetatable({}, { __index = api.game })
 	function game.me() return slot.record, slot.player end
-	function game.my_unit() return slot.unit end
+	-- The unit is the one the last camera update found, and the game can take a body away between two of
+	-- them: reading the place of a unit that is gone ends the game.
+	function game.my_unit()
+		local unit = slot.unit
+		return unit ~= nil and g("Unit").alive(unit) and unit or nil
+	end
 	local map = setmetatable({}, { __index = api.map })
 	function map.is_open(unit) return api.map.is_open(unit or slot.unit) end
 	return setmetatable({ game = game, map = map }, { __index = api })
@@ -169,10 +174,14 @@ function M.stop(alive)
 	M.on, M.state, M.active, M.rects_key = false, nil, {}, nil
 	base.shared.keyboard = nil
 	env.others = nil
+	hud.guard(false)
 	for i = #list, 1, -1 do
 		local ok, err = pcall(close_slot, list[i], state, alive)
 		if not ok then hud.report("end", err) end
 	end
+	base.art.forget()
+	base.shared.whole = nil
+	hud.close_whole()
 	local one = M.one
 	M.one = nil
 	if one and not rawget(one, "destroyed") then
@@ -218,6 +227,9 @@ local function start(cm, state)
 	M.on, M.state, M.one = true, state, cm.viewport
 	M.min, M.max = cm.viewport.minimum_aspect, cm.viewport.maximum_aspect
 	cm.viewport:limit_aspect_ratio(-1, -1)
+	hud.guard(true)
+	hud.open_whole(M.OVERLAY_LAYER + 9, state)
+	base.shared.whole = hud.whole.world
 	state.hud:destroy_all_gui_objects()
 	-- A menu open over the whole screen closes: each player opens one in their view.
 	if state.active_screen then state:pop_menu(state.active_screen.user_pad_number) end
@@ -357,6 +369,7 @@ function M.start(e)
 	end, V)
 	obsidian.hook("StateGame", "update", function(original, self, dt, ...)
 		if not M.on or self ~= M.state then return original(self, dt, ...) end
+		if hud.whole then hud.whole.gui_manager:update(dt) end
 		for _, slot in ipairs(M.active) do
 			if slot.menus then slot.menus.gui_manager:update(dt) end
 		end
@@ -372,6 +385,7 @@ function M.start(e)
 	end, V)
 	obsidian.hook("StateGame", "post_update", function(original, self, dt, ...)
 		if M.on and self == M.state then
+			if hud.whole then hud.whole.gui_manager:post_update(dt) end
 			for _, slot in ipairs(M.active) do
 				if slot.menus then slot.menus.gui_manager:post_update(dt) end
 			end

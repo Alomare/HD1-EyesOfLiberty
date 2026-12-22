@@ -32,6 +32,9 @@ local compass = obsidian.module("src/compass")
 
 local M = {}
 
+M.PAD_HOLD = 0.2        -- seconds the controller button is held for a ping
+M.CALLOUTS = { d_up = "communication_yes", d_down = "communication_no", d_left = "communication_stay", d_right = "communication_move" }
+
 M.LIFE = 7              -- seconds a marker shows
 M.FADE = 1              -- its last second fades out
 M.BURST = 3             -- pings in a row before the cooldown
@@ -402,7 +405,52 @@ function M.start(env)
 		if not slot.on then return end
 		markers[from] = { kind = m.kind, pos = m.pos, unit = m.unit, icon = m.icon, words = m.words, name = m.name, age = 0 }
 	end
-	obsidian.keybind("ping", fire, env.KEY_VIEW or env.VIEW)
+	-- The controller button (option ping_pad), held PAD_HOLD seconds. The game says yes, no, stay and go on
+	-- the d-pad: while pings work, the direction taken for them says nothing. The game asks for callouts
+	-- only while the Helldiver can give one, so not in the map, a menu or the stratagem list, and the
+	-- button counts under the same rule.
+	local held, sent, ready = 0, false, false
+	local index = setmetatable({}, { __mode = "k" })
+	local function pad_level(unit, name)
+		local input = g("EntityAux").state_master(unit, "input")
+		local n = input and input.pad_number
+		if n == nil or n == g("KEYBOARD_MOUSE_PAD_NUMBER") then return nil end
+		local pad = g("PadManager"):get_pad(n)
+		if not pad then return nil end
+		local ids = index[pad]
+		if not ids then ids = {} index[pad] = ids end
+		ids[name] = ids[name] or pad.button_index(name)
+		return pad.button(ids[name])
+	end
+	obsidian.hook("CharacterComponent", "handle_communication", function(original, self, unit, ctx, ...)
+		local button = env.config.get("ping_pad") or "d_down"
+		local state = env.state
+		if button == "off" or not state.active or state.watching or unit ~= env.api.game.my_unit() then return original(self, unit, ctx, ...) end
+		local ok, level = pcall(pad_level, unit, button)
+		if not ok or level == nil then return original(self, unit, ctx, ...) end
+		local input = ctx.state.input
+		if level > 0.5 and (tonumber(input.stratagems_amount) or 0) < 0.1 then
+			held = held + math.min(tonumber(rawget(_G, "ENGINE_DT")) or 1 / 60, 0.1)
+			if held >= M.PAD_HOLD and not sent then
+				sent = true
+				if slot.k > 1 then fire() else ready = true end
+			end
+		else
+			held, sent = 0, false
+		end
+		local callout = M.CALLOUTS[button]
+		if callout then input[callout] = false end
+		return original(self, unit, ctx, ...)
+	end, env.VIEW)
+	-- The first player's goes through the bind, where a controller input set in the app takes its place.
+	local opts = {}
+	for k, v in pairs(env.KEY_VIEW or env.VIEW) do opts[k] = v end
+	function opts.pad()
+		local now = ready
+		ready = false
+		return now
+	end
+	obsidian.keybind("ping", fire, opts)
 
 	-- Teammates' pings, from what they share.
 	local function listen(api)

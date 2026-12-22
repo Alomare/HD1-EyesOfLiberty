@@ -214,4 +214,46 @@ return {
 		obsidian.ui = nil
 		E.remove()
 	end },
+
+	{ "the one who carries or leads is told from the others", function()
+		local c = compass()
+		local at = { me = { x = 0, y = 0 }, pal = { x = 50, y = 0 }, civilian = { x = 45, y = 0 }, near = { x = 10, y = 0 }, far = { x = 90, y = 0 } }
+		local slaves = { objective_carry_object = { case = { state = { mission_state = "pending", carrier = "me", intended_drop_off_unit = "far" } } } }
+		local function burden(who)
+			return c.burden(function(n) return slaves[n] end, who, { "me", "pal" }, function(u) return at[u] ~= nil end, function(u) return at[u] end)
+		end
+		local what, to = burden("me")
+		eq(what, "carry") eq(to, "far", "the bunker the game names")
+		eq(burden("pal"), nil)
+		slaves = { npc_escort = { civilian = { state = { following_unit = true } } } }
+		eq(burden("pal"), "lead", "the nearest leads, as only the host knows who does") eq(burden("me"), nil)
+		slaves.npc_escort.civilian.state.follow_unit = "me"
+		eq(burden("me"), "lead") eq(burden("pal"), nil)
+		slaves.npc_escort.civilian.state.in_goal = true
+		eq(burden("me"), nil, "in the bunker")
+		local drops = { { x = 90, y = 0, unit = "far", dim = true }, { x = 10, y = 0, unit = "near", dim = true } }
+		eq(c.guide(drops, nil, at.me).unit, "near", "none named: the nearest")
+		eq(drops[2].color, c.GUIDE) eq(drops[2].dim, nil)
+		eq(c.guide(drops, "far", at.me).unit, "far")
+	end },
+
+	{ "the suitcase in hand leaves the compass, another one stays", function()
+		local c = compass()
+		local places = { { x = 80, y = 0, type = "objective_carry_object" }, { x = 1, y = 1, type = "objective_carry_object" }, { x = 0, y = 0, type = "objective_kill" } }
+		c.drop_carried(places, { x = 0, y = 0 })
+		eq(#places, 2) eq(places[1].x, 80) eq(places[2].type, "objective_kill")
+		c.drop_carried(places, { x = 0, y = 0 })
+		eq(#places, 2, "none near: nothing leaves")
+	end },
+
+	{ "the line to the bunker goes from past the dot to the icon, or to the end of the strip", function()
+		local c = compass()
+		local from, long = c.guide_line(100, 500, 30, 4, 5)
+		eq(from, 7) eq(long, 78)
+		from, long = c.guide_line(-100, 500, 30, 4, 5)
+		eq(from, -85) eq(long, 78)
+		from, long = c.guide_line(900, 500, 30, 4, 5)
+		eq(from + long, 250, "the end of the strip")
+		eq(c.guide_line(10, 500, 30, 4, 5), nil, "looking at it")
+	end },
 }

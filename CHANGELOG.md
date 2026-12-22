@@ -14,6 +14,16 @@ New, changed, fixed or removed features, one line each, brief and direct. The se
 - Fixed: The Super Destroyer in the sky, and the shots that come from it, could take the wrong side of the sky when a mission started.
 - Changed: The alarm stripes, enemy detection and weapon range take less work each frame.
 - New: The options, keys and session features in Obsidian now read in Brazilian Portuguese, Simplified Chinese, French, Spanish and Russian, following the language of Obsidian. Before, they were in English only.
+- New: The same options in the pause menu of the game now read in those languages too.
+- New: In split screen, the objective list, objective messages, stratagems on the way, hints and the alarm effect show once for everyone, over the whole screen.
+- New: While carrying a suitcase or leading civilians in third person, the bunker is bright yellow on the compass, with a dot in the middle of the compass and a line to the bunker.
+- New: Hold D-Pad Down on a controller to ping in third person, for each player in split screen. The Ping controller button option changes the button or turns it off.
+- New: Mods with a menu can hold the third person view still while the menu is open.
+- Changed: The outline of the compass is nearly black and a little see-through.
+- Changed: While carrying a suitcase in third person, the compass no longer shows the icon of that suitcase to the carrier.
+- Changed: In third person, patrols arrive with the spawn animation of their faction, such as digging out or dropping in, instead of appearing standing. The Keep patrols option switches this off.
+- Fixed: Candidate fix, not yet confirmed by players: in split screen, the game could crash after a player died.
+- Fixed: In split screen, the reload button beside the ammo bar was too small, and the ammo bar and enemy ring shrank too much.
 
 ## 1.2.4
 

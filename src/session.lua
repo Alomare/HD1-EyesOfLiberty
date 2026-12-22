@@ -545,6 +545,13 @@ end
 -- stays, since the game also reads it to decide where a new wave may spawn. Kept enemies still take
 -- their places in the game's limits (the encounter's max_num_enemies, MAX_NUM_ALLOWED_ENEMIES), so no
 -- more come at once than in the game.
+--
+-- A patrol is the one kind of enemy that comes without an arrival: the game spawns it off the top-down
+-- screen, standing there (the spawn event "patrol", which plays "idle"), and in third person it popped
+-- into view. While a Helldiver here plays in third person it comes as every other enemy does, with the
+-- arrival of its faction (the event "default"): digging out, climbing out, dropping in. The event is
+-- changed after the group is queued, as queue_group_spawn picks a place off the screen by it. Enemies
+-- think and move after the same spawn_duration with both events.
 M.KEEP_RANGE = 100
 M.CHASE_RANGE = 200
 M.ENCOUNTER_RANGE = 100
@@ -618,8 +625,20 @@ function M.player_places(manager)
 	return out
 end
 
+-- Whether a Helldiver of this computer plays in third person.
+function M.third_person(env)
+	if env.state and env.state.active then return true end
+	for _, e in ipairs(env.others or {}) do if e.state.active then return true end end
+	return false
+end
+
 local function start_keep_patrols(env)
 	local opts = env.part("keep_patrols")
+	hook("SpawnManager", "queue_group_spawn", function(original, self, position, group, owner, param, setup, ...)
+		local results = { original(self, position, group, owner, param, setup, ...) }
+		if type(setup) == "table" and setup.spawn_event == "patrol" and M.third_person(env) then setup.spawn_event = "default" end
+		return unpack(results, 1, table.maxn(results))
+	end, opts)
 	local players, chasing = nil, nil
 	hook("PatrolManager", "update_host", function(original, self, ...)
 		local ok, places = pcall(M.player_places, self)

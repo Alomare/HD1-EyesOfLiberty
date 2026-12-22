@@ -109,8 +109,7 @@ end
 
 -- How the game's HUD sits in a view of w by h on a window of W by H, scaled as if the view were the
 -- window: scale, the offset of the 1280 by 720 layout for what counts from the left and the bottom (the
--- card of the player), and dx, dy to add for what counts from the right and the top. card: how far the
--- card reaches from the left edge in the layout's units.
+-- card of the player). CARD: how far the card reaches from the left edge in the layout's units.
 M.CARD = 96 + 248 + 8
 function M.hud(w, h, W, H, user)
 	user = user or 1
@@ -119,8 +118,7 @@ function M.hud(w, h, W, H, user)
 	local solo_x = (W - 1280 * s) / 2
 	local x = math.min(solo_x, math.max(0, (w - 1280 * s) / 2))
 	if x + M.CARD * s > w then x = w - M.CARD * s end
-	return { by_window = by_window, scale = s, x = x, y = (H - 720 * by_window) / 2,
-		dx = solo_x + (w - W) - x, dy = h - H }
+	return { by_window = by_window, scale = s, x = x, y = (H - 720 * by_window) / 2 }
 end
 
 return M

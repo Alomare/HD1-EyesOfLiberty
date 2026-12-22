@@ -18,10 +18,12 @@ M.MATERIAL = "eyesofliberty/hud"
 -- the gui is dropped as soon as the game leaves the mission, and is also keyed on the game state
 -- object, a Lua table held here, which can't be reused while held.
 local held = { state = nil, world = nil, gui = nil }
+local whole = { state = nil, world = nil, gui = nil }   -- the same over the whole window, in split screen
 local env_of = nil
 
 function M.forget()
 	held.state, held.world, held.gui = nil, nil, nil
+	whole.state, whole.world, whole.gui = nil, nil, nil
 end
 
 -- The game state object while in a mission, or nil.
@@ -58,10 +60,24 @@ function M.gui()
 	return gui
 end
 
+-- The gui over the whole window of split screen, or nil without it. Its places count from the corner of
+-- the window.
+function M.whole_gui()
+	local world = slot.shared.whole
+	local state = world ~= nil and mission(env_of) or nil
+	if state == nil then return nil end
+	M.x, M.y = 0, 0
+	if whole.gui and whole.state == state and whole.world == world then return whole.gui end
+	local made, gui = pcall(g("World").create_screen_gui, world, "immediate", "material", M.MATERIAL)
+	if not made or gui == nil then return nil end
+	whole.state, whole.world, whole.gui = state, world, gui
+	return gui
+end
+
 function M.start(env)
 	env_of = env
 	obsidian.on_frame(function()
-		if held.gui and mission(env) ~= held.state then M.forget() end
+		if held.gui and mission(env) ~= held.state or whole.gui and slot.shared.whole ~= whole.world then M.forget() end
 	end, env.VIEW)
 end
 

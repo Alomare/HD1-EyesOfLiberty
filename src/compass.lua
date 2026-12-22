@@ -5,7 +5,9 @@
 -- under the strip in the game's body font. Objectives found on the map show at their bearing from the Helldiver, at any distance, with
 -- their map icon in the map's colour: white, grey once complete or while not available yet (the
 -- extraction), red when failed. One still hidden in a search zone doesn't show. The places suitcases
--- and escorts go to show too, as on the map. Bearings run clockwise from north (+y), east being +x, as
+-- and escorts go to show too, as on the map. The Helldiver who carries a suitcase or leads civilians has
+-- the bunker in bright yellow, a line from the middle of the strip to it, and no icon for the suitcase in
+-- hand. Bearings run clockwise from north (+y), east being +x, as
 -- on the game's map.
 --
 -- The panel, its letters and lines, and the map icons are drawn on the HUD's own gui (Hud.hd_gui, in
@@ -37,7 +39,8 @@ M.FONT = { path = "fonts/handel_normal", material = "handel_normal" } -- the can
 M.TICK = 5              -- degrees between ticks
 M.ICON = 31             -- objective icon, design pixels
 M.TICK_SHORT = 6        -- design pixels, a line
-M.ICON_LAYER = 470      -- the map icons on the HUD's gui, over the panel (PANEL_LAYER)
+M.LINE_LAYER = 470      -- the line to the bunker, over the letters and under the icons
+M.ICON_LAYER = 471      -- the map icons on the HUD's gui, over the panel (PANEL_LAYER)
 M.PANEL_LAYER = 466
 M.MARK_W, M.MARK_H = 1.875, 5 -- design pixels, the line marking the middle (25 % over 1.5 by 4, 2026-12-03)
 M.MARK_GAP = 1          -- design pixels between its outline and the top border, so it stands clear of the strip
@@ -46,7 +49,10 @@ M.HEADING_SIZE = 22     -- design pixels
 M.TICK_COLOR = "#ffffff58"
 M.LAYER = 465           -- under the hurt indicator (470)
 M.TINT = "#ffffffcc"    -- the box, as the Arcade bar
-M.FRAME = "#5d5c56"
+M.FRAME = "#0e0e0dc0"   -- the outline
+M.GUIDE = { 255, 224, 32 } -- the bunker of the one who carries or leads, and the line to it
+M.GUIDE_DOT, M.GUIDE_GAP, M.GUIDE_LINE = 5, 5, 2.5 -- design pixels: the dot across, the gap after it, the line's height
+M.CARRY_NEAR = 6        -- metres from the Helldiver, the most the place of the suitcase in hand can be off
 M.GOLD = "#ffc433"
 M.WHITE = "#ffffffff"
 M.LETTERS = { [0] = "N", [90] = "E", [180] = "S", [270] = "W" }
@@ -124,7 +130,7 @@ function M.objectives(list, unbox)
 				local ok, p = pcall(unbox, box)
 				if ok and p then
 					local color = M.STATE_COLORS[type(box) == "table" and box.state or o.state]
-					out[#out + 1] = { x = p.x, y = p.y, icon = o.icon, color = color, dim = color and true or nil }
+					out[#out + 1] = { x = p.x, y = p.y, icon = o.icon, color = color, dim = color and true or nil, type = o.type }
 				end
 			end
 		end
@@ -154,9 +160,74 @@ function M.drop_points(list, slaves, alive, position)
 	local color = not under_way and M.STATE_COLORS.hidden or nil
 	for unit in pairs(slaves("droppoint") or {}) do
 		local p = alive(unit) and position(unit)
-		if p then out[#out + 1] = { x = p.x, y = p.y, icon = M.DROP_ICON, color = color, dim = color and true or nil } end
+		if p then out[#out + 1] = { x = p.x, y = p.y, icon = M.DROP_ICON, color = color, dim = color and true or nil, unit = unit } end
 	end
 	return out
+end
+
+-- What `me` brings to a bunker: "carry" for a suitcase in hand, "lead" for civilians who follow, or nil,
+-- and the unit of the bunker when the game names one. avatars: the units of all Helldivers. Only the host
+-- knows who a civilian follows; elsewhere it is the Helldiver nearest to them.
+function M.burden(slaves, me, avatars, alive, position)
+	for _, ctx in pairs(slaves("objective_carry_object") or {}) do
+		local st = type(ctx) == "table" and ctx.state
+		if type(st) == "table" and st.mission_state == "pending" and st.carrier == me then
+			local to = st.intended_drop_off_unit
+			return "carry", to ~= nil and alive(to) and to or nil
+		end
+	end
+	for unit, ctx in pairs(slaves("npc_escort") or {}) do
+		local st = type(ctx) == "table" and ctx.state
+		if type(st) == "table" and st.following_unit and not st.in_goal and alive(unit)
+			and not (st.health_state and st.health_state.is_dead) then
+			local leader = st.follow_unit
+			if leader == nil then
+				local at, best = position(unit), nil
+				for _, a in ipairs(avatars) do
+					if alive(a) then
+						local p = position(a)
+						local d = (p.x - at.x) ^ 2 + (p.y - at.y) ^ 2
+						if not best or d < best then best, leader = d, a end
+					end
+				end
+			end
+			if leader == me then return "lead" end
+		end
+	end
+	return nil
+end
+
+-- Marks the bunker to go to among the drop points (`to`, or the nearest to `at`) and answers it.
+function M.guide(drops, to, at)
+	local found, best = nil, nil
+	for _, d in ipairs(drops) do
+		local far = (d.x - at.x) ^ 2 + (d.y - at.y) ^ 2
+		if to ~= nil and d.unit == to then found = d break end
+		if not best or far < best then found, best = d, far end
+	end
+	if found then found.color, found.dim, found.guide = M.GUIDE, nil, true end
+	return found
+end
+
+-- Takes the suitcase in hand off the places: the carry objective's one nearest to `at`.
+function M.drop_carried(places, at)
+	local best, index = M.CARRY_NEAR ^ 2, nil
+	for i, o in ipairs(places) do
+		if o.type == "objective_carry_object" and not o.dim then
+			local d = (o.x - at.x) ^ 2 + (o.y - at.y) ^ 2
+			if d <= best then best, index = d, i end
+		end
+	end
+	if index then table.remove(places, index) end
+end
+
+-- The line from the middle of the strip toward an icon `off` pixels away (tw: the strip's width; the
+-- other sizes in pixels): the left end and the length, or nil with the icon on the middle.
+function M.guide_line(off, tw, icon, dot, gap)
+	local side = off < 0 and -1 or 1
+	local from, to = dot / 2 + gap, math.min(math.abs(off) - icon / 2, tw / 2)
+	if to - from < 1 then return nil end
+	return side < 0 and -to or from, to - from
 end
 
 -- A map marker in the map's coordinates back to the world, over the ground: the inverse of the HUD's
@@ -228,6 +299,7 @@ end
 -- What to draw this frame on the HUD's gui, in window pixels: the panel ({ x, y, w, h, s }) and the map icons ({ icon, x, y, size, alpha, color, edge } each: color { r, g, b } or white,
 -- edge the black outline in pixels or none).
 M.icons = nil
+M.line = nil            -- the line to the bunker: { x, y, w, h }
 M.panel = nil
 M.marks_out = nil       -- the strip's letters and lines this frame: { kind, x, y, ... } each
 M.hud = nil             -- the HUD, kept from Hud.draw_plugins, for the players' map markers
@@ -300,12 +372,14 @@ function M.draw_icons(hud)
 				gui:image("basicbox_01", V3(x, y, M.PANEL_LAYER), V2(w, h), C(fill, 255, 255, 255),
 					V2(M.BOX_UV[1], M.BOX_UV[2]), V2(M.BOX_UV[3], M.BOX_UV[4]))
 			end
-			local frame = C(255, 93, 92, 86)
+			local frame = M.color(M.FRAME, C)
 			gui:rect(V3(x, y, M.PANEL_LAYER + 1), V2(w, f), frame)
 			gui:rect(V3(x, y + h - f, M.PANEL_LAYER + 1), V2(w, f), frame)
 			gui:rect(V3(x, y, M.PANEL_LAYER + 1), V2(f, h), frame)
 			gui:rect(V3(x + w - f, y, M.PANEL_LAYER + 1), V2(f, h), frame)
 			if M.marks_out then draw_marks(gui, M.marks_out, V2, V3, C) end
+			local line = M.line
+			if line then gui:rect(V3(line.x, line.y, M.LINE_LAYER), V2(line.w, line.h), C(255, M.GUIDE[1], M.GUIDE[2], M.GUIDE[3])) end
 		end
 		-- An icon cut to lo..hi across (the inside of the strip), when it has them.
 		local function image(i, x, y, z, color)
@@ -426,11 +500,14 @@ function M.start(env)
 		local V3A = g("Vector3Aux")
 		local icons = {}
 		local out_left, out_right = false, false
+		local guide_off = nil
 		local function add(icon, at, size, color, edge_px)
 			local off, inside = M.place(heading, M.bearing(at.x - p0.x, at.y - p0.y), tw, span)
 			if not inside and not at.dim then
-				if off < 0 then out_left = true else out_right = true end
+				local how = at.guide and "guide" or true
+				if off < 0 then out_left = out_left == "guide" and out_left or how else out_right = out_right == "guide" and out_right or how end
 			end
+			if at.guide then guide_off = off end
 			if math.abs(off) < tw / 2 + size / 2 then
 				icons[#icons + 1] = { icon = icon, x = mid + off, y = cy, size = size, alpha = 255, color = color, edge = edge_px,
 					lo = tx, hi = tx + tw }
@@ -443,12 +520,20 @@ function M.start(env)
 				local list = mm:get_objectives()
 				local places = M.objectives(list, V3A.unbox)
 				local function slaves(name) return api.game.slaves and api.game.slaves(name) end
-				local ok, drops = pcall(M.drop_points, list, slaves,
-					function(u) return U.alive(u) end, function(u) return U.world_position(u, 0) end)
+				local alive, position = function(u) return U.alive(u) end, function(u) return U.world_position(u, 0) end
+				local ok, drops = pcall(M.drop_points, list, slaves, alive, position)
+				if ok and #drops > 0 then
+					local avatars = {}
+					for i, a in ipairs(api.game.all_avatars and api.game.all_avatars() or {}) do avatars[i] = a.unit end
+					local got, burden, to = pcall(M.burden, slaves, me, avatars, alive, position)
+					if got and burden then M.guide(drops, to, p0) end
+					if got and burden == "carry" then M.drop_carried(places, p0) end
+				end
 				for _, d in ipairs(ok and drops or {}) do places[#places + 1] = d end
-				for _, dim in ipairs({ true, false }) do
+				-- The grey and red ones first, the bunker to go to last.
+				for pass = 1, 3 do
 					for _, o in ipairs(places) do
-						if (o.dim or false) == dim then add(o.icon, o, M.ICON * s, o.color) end
+						if (o.guide and 3 or o.dim and 1 or 2) == pass then add(o.icon, o, M.ICON * s, o.color) end
 					end
 				end
 			end
@@ -457,6 +542,21 @@ function M.start(env)
 			end
 		end
 		M.icons = icons
+		if guide_off then
+			local dot = M.GUIDE_DOT * s
+			local from, long = M.guide_line(guide_off, tw, M.ICON * s, dot, M.GUIDE_GAP * s)
+			if from then
+				local thick = math.max(1, floor(M.GUIDE_LINE * s + 0.5))
+				M.line = { x = mid + from, y = cy - thick / 2, w = long, h = thick }
+				local pts, r = {}, dot / 2
+				for i = 0, 11 do
+					local a = i * math.pi / 6
+					pts[#pts + 1], pts[#pts + 2] = x0 + mid + math.cos(a) * r, y0 + cy + math.sin(a) * r
+				end
+				kit:layer(M.LAYER + 4)
+				kit:poly(pts, { M.GUIDE[1], M.GUIDE[2], M.GUIDE[3], 255 })
+			end
+		end
 
 		-- A triangle outside each end of the compass with something past it, pointing out.
 		kit:layer(M.LAYER + 4)
@@ -465,13 +565,14 @@ function M.start(env)
 		if out_left then sides[#sides + 1] = -1 end
 		if out_right then sides[#sides + 1] = 1 end
 		for _, side in ipairs(sides) do
+			local guiding = (side < 0 and out_left or side > 0 and out_right) == "guide"
 			local ax = x0 + (side < 0 and x - M.ARROW_GAP * s or x + bw + M.ARROW_GAP * s)
 			local ay = y0 + cy
 			local tip, back = ax + side * ts, ax
 			local big = { tip + side * te * 1.6, ay, back - side * te, ay + ts * 0.8 + te * 1.6, back - side * te, ay - ts * 0.8 - te * 1.6 }
 			local small = { tip, ay, back, ay + ts * 0.8, back, ay - ts * 0.8 }
 			kit:poly(big, "#000000ff")
-			kit:poly(small, M.WHITE)
+			kit:poly(small, guiding and { M.GUIDE[1], M.GUIDE[2], M.GUIDE[3], 255 } or M.WHITE)
 		end
 		-- The middle: a short white line standing just over the top border, and the heading
 		-- under the strip; both left out with the Show view angle option off. Whole pixels, so it stays sharp.
@@ -497,7 +598,7 @@ function M.start(env)
 
 	local warned, wait = false, 0
 	obsidian.on_frame(function()
-		M.icons, M.panel, M.marks_out = nil, nil, nil
+		M.icons, M.panel, M.marks_out, M.line = nil, nil, nil, nil
 		if wait > 0 then wait = wait - 1 return end
 		if not on or not env.state.active then return end
 		local api = env.api
@@ -505,7 +606,7 @@ function M.start(env)
 		if not M.shown(api) then return end
 		local ok, err = pcall(draw, api)
 		if not ok then
-			M.icons, M.panel, M.marks_out = nil, nil, nil
+			M.icons, M.panel, M.marks_out, M.line = nil, nil, nil, nil
 			wait = 300
 			if not warned then
 				warned = true

@@ -272,6 +272,26 @@ return {
 		EntityAux = nil
 	end },
 
+	{ "a patrol arrives as other enemies do while somebody here plays in third person", function()
+		vec_engine()
+		local session = obsidian.module("src/session")
+		OPTIONS = { keep_patrols = true, throw_range = false, max_weapon_range = false, far_detection = false, free_movement = false }
+		local env = { config = { get = function(id) return OPTIONS[id] end }, part = function(id) return { part = id } end, state = {}, others = { { state = {} } } }
+		session.start(env)
+		local queue
+		for _, h in ipairs(HOOKS) do if h.method == "queue_group_spawn" then queue = h end end
+		local function event(name)
+			local setup, seen = { spawn_event = name }, nil
+			eq(queue.fn(function() seen = setup.spawn_event return "id" end, {}, 1, 2, 3, 4, setup), "id")
+			eq(seen, name, "the game picks the place by its own event")
+			return setup.spawn_event
+		end
+		eq(event("patrol"), "patrol", "the top-down view")
+		env.others[1].state.active = true
+		eq(event("patrol"), "default", "another player here in third person")
+		eq(event("breach"), "breach", "the others are left alone")
+	end },
+
 	{ "bullets lose damage past their weapon's range, to a fifth over 15 m, armor taken into account", function()
 		local session = obsidian.module("src/session")
 		eq(session.falloff(10, 40), 1, "inside the range")

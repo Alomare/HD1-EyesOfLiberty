@@ -889,7 +889,7 @@ function M.drive(env, cm, dt)
 	local zoom = 1 + (rig.AIM_FOV - 1) * aim_t
 	-- The Hellpod holds the aim until the Helldiver climbs out.
 	local locked = M.drop ~= nil and M.drop.avatar == avatar and M.in_pod(avatar)
-	if input.look and not locked and M.frame - input.frame <= 4 then
+	if input.look and not locked and slot.shared.view_held ~= avatar and M.frame - input.frame <= 4 then
 		rig.look(view, M.mouse_delta(true), input.stick, { speed = config.get("look_speed") or 1, invert = config.get("invert_y"),
 			zoom = zoom, dt = dt, confused = input.confused })
 	else

@@ -8,7 +8,8 @@
 --   - broad red hazard stripes run up each side of the screen, strongest at the edge and fading out
 --     toward the middle: at full strength as the alarm sounds, down to REST of it over SETTLE seconds.
 -- It fades in over FADE_IN seconds when the alarm starts and out over FADE_OUT when it ends.
--- The overlay is the Alarm effect option; off, the game's own overlay shows as before.
+-- The overlay is the Alarm effect option; off, the game's own overlay shows as before. In split screen
+-- it shows once, over the whole window.
 local slot = obsidian.module("src/slot")
 local obsidian, g = slot.obsidian, slot.g
 local art = obsidian.module("src/art")
@@ -137,22 +138,27 @@ function M.start(env)
 
 	local function shown(api)
 		if not (api and api.game and api.game.in_mission and api.game.in_mission()) then return false end
-		local compass = obsidian.module("src/compass")
-		return compass.shown(api)
+		-- In split screen it's everybody's: one player's map or menu doesn't take it away.
+		if slot.on then
+			local ok, busy = pcall(function() return api.capture and api.capture.busy and api.capture.busy() end)
+			return not (ok and busy)
+		end
+		return obsidian.module("src/compass").shown(api)
 	end
 
 	local quad = { 0, 0, 0, 0, 0, 0, 0, 0 }
 	local function draw(api, dt)
 		local cm = g("CameraManager")
 		if not (cm and cm.viewport) then return end
-		local w, h, x0, y0 = cm.viewport:window()
+		local w, h, x0, y0
+		if slot.on then w, h = g("Application").resolution() else w, h, x0, y0 = cm.viewport:window() end
 		if not (w and h and w > 0 and h > 0) then return end
 		x0, y0 = x0 or 0, y0 or 0
 		local s = h / M.H
 		local pulse = M.pulse(M.since)
 		local level = M.level
 		-- The edges pulse once.
-		local gui = art.gui()
+		local gui = slot.on and art.whole_gui() or not slot.on and art.gui()
 		if gui and pulse > 0.004 then
 			local a = M.EDGE * pulse * level
 			local c = M.COLOR
@@ -197,11 +203,22 @@ function M.start(env)
 		end
 	end
 
+	-- Whether somebody plays in third person here, whatever view it is.
+	local function playing()
+		if env.state.active and not env.state.watching then return true end
+		for _, e in ipairs(slot.on and env.others or {}) do
+			if e.state.active and not e.state.watching then return true end
+		end
+		return false
+	end
+
 	local warned = false
 	obsidian.on_frame(function()
+		-- The first view's copy draws for all of them.
+		if slot.k > 1 then return end
 		local dt = rawget(_G, "ENGINE_DT")
 		dt = type(dt) == "number" and dt > 0 and math.min(dt, 0.1) or 1 / 60
-		local active = on and env.state.active and not env.state.watching
+		local active = on and playing()
 		local cm = g("CameraManager")
 		local live = type(cm) == "table" and type(cm.camera_particles) == "table" and cm.camera_particles or nil
 		local up = active and M.up(camera.particles, live)

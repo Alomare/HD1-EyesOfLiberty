@@ -27,9 +27,8 @@ function M.with(slot, state, fn, ...)
 	return unpack(r, 2, r.n)
 end
 
--- The gui manager and the menu of a slot, made in its overlay world as the game makes its own
--- (StateGame.on_enter).
-function M.open(slot, state)
+-- A gui manager in an overlay world, made as the game makes its own (StateGame.on_enter).
+function M.make_gui(world_name, state)
 	local fonts = g("FontSettings").fonts
 	local function class_of(...)
 		local out = {}
@@ -39,14 +38,19 @@ function M.open(slot, state)
 		end
 		return out
 	end
-	local gm = g("GuiManager")(slot.world_name, "menu_screen_gui", g("GuiSettings"),
+	local gm = g("GuiManager")(world_name, "menu_screen_gui", g("GuiSettings"),
 		{ "material", "hud/hud", "material", "fonts/fonts", "material", "hud/controller_icons" })
-	slot.menus = { gui_manager = gm }
 	gm.gui_drawer:add_font_class("body", class_of("body", "body_large"))
 	gm.gui_drawer:add_font_class("heading", class_of("heading"))
 	gm:set_clippable_materials({ fonts.body.material, fonts.body_large.material, fonts.heading.material, fonts.heading_large.material })
 	-- The overlay world has no sound: a menu clicks in the mission's.
 	gm.timpani_world = state.gui_manager.timpani_world
+	return gm
+end
+
+-- The gui manager and the menu of a slot.
+function M.open(slot, state)
+	slot.menus = { gui_manager = M.make_gui(slot.world_name, state) }
 	M.with(slot, state, function() slot.menus.screens = { main = g("MenuScreenMain")(state, "game") } end)
 	slot.menu = false
 end

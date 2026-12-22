@@ -98,4 +98,20 @@ return {
 		eq(c.number_text(0.30000000000000004), "0.3")
 		eq(c.number_text(15), "15")
 	end },
+
+	{ "every row, group and choice has words in each language, the labels of obsidian.json", function()
+		local c = obsidian.module("src/config")
+		local s = read("obsidian.json")
+		local function whole(words, what)
+			for _, l in ipairs({ "en", "pt-BR", "zh-CN", "chs", "fr", "es", "ru" }) do
+				assert(type(words) == "table" and type(words[l]) == "string" and words[l] ~= "", what .. " in " .. l)
+			end
+		end
+		for _, g in ipairs(c.GROUPS) do whole(g.label, g.id) end
+		for _, r in ipairs(c.ROWS) do
+			whole(r.label, r.id) whole(r.info, r.id .. " info")
+			assert(s:find(r.label.ru, 1, true), r.id .. ": run tools/build_words.py")
+			for _, o in ipairs(r.choices or {}) do whole(o.label, r.id .. " " .. o.id) end
+		end
+	end },
 }

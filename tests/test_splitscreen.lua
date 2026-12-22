@@ -87,11 +87,10 @@ return {
 	{ "the card keeps the size and the place it has alone", function()
 		local l = layout()
 		local solo = l.hud(W, H, W, H, 1)
-		near(solo.scale, 1.5) near(solo.x, 0) near(solo.dx, 0) near(solo.dy, 0)
+		near(solo.scale, 1.5) near(solo.x, 0)
 		for _, v in ipairs({ { 960, 1080 }, { 1920, 540 }, { 960, 540 } }) do
 			local h = l.hud(v[1], v[2], W, H, 1)
 			near(h.scale, 1.5) near(h.x, 0) near(h.y, 0)
-			near(h.x + h.dx, v[1] - W, "the right edge") near(h.dy, v[2] - H, "the top edge")
 		end
 		local thin = l.hud(480, 1080, W, H, 1)
 		assert(thin.x + l.CARD * thin.scale <= 480 + 1e-6, "the card fits a column")
@@ -156,5 +155,22 @@ return {
 		eq(slot.menu, true) eq(slot.menus.active_screen, "main")
 		eq(pcall(menu.with, slot, state, function() state.active_screen = nil error("x") end), false)
 		eq(state.hud, "hud") eq(slot.menu, false) eq(menu.inside, nil)
+	end },
+
+	{ "reading the place of a unit that is gone answers nothing instead of ending the game", function()
+		local E = dofile("tests/engine.lua")
+		local e = E.install()
+		local view = obsidian.module("src/split_hud")
+		_G.Quaternion.identity = function() return "level" end
+		e.units.me = { position = { x = 3, y = 0, z = 0 } }
+		local before, lines = Unit.world_position, #LOGS
+		view.guard(true)
+		eq(Unit.world_position("me", 0).x, 3)
+		for _ = 1, 3 do eq(Unit.world_position("gone", 0).x, 0) end
+		eq(Unit.world_rotation("gone", 0), "level")
+		eq(#LOGS - lines <= 2, true, "each place once")
+		view.guard(false)
+		eq(Unit.world_position, before, "given back")
+		E.remove()
 	end },
 }

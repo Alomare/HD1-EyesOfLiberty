@@ -150,6 +150,27 @@ function export.shoulder()
 	return side == -1 and -1 or 1
 end
 
+-- Holds the view of a Helldiver of this computer still (since 1.3.0), for a mod with a menu the mouse or the right
+-- stick points at. Without a unit the view turns again.
+local shared = obsidian.module("src/slot").shared
+function export.hold_view(unit)
+	shared.view_held = unit
+end
+
+-- Where the view of a Helldiver of this computer is on screen in split screen (since 1.3.0): x, y, width and height in
+-- pixels, from the bottom left. nil without split screen, or when the unit has no view.
+local split = obsidian.module("src/split")
+function export.view_of(unit)
+	if not split.on or unit == nil then return nil end
+	for _, s in ipairs(split.active) do
+		if s.unit == unit and s.cm and s.cm.viewport then
+			local w, h, x, y = s.cm.viewport:window()
+			return x, y, w, h
+		end
+	end
+	return nil
+end
+
 -- Whether the ammo bar (since 0.14.0) shows in place of an ammo circle now: the option is on and third
 -- person steers the view on foot. Better HUD hides its ammo circle while this is true.
 function export.ammo_bar()

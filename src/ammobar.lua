@@ -203,11 +203,12 @@ function M.start(env)
 		local cross = state.crosshair and (state.centre or state.crosshair)
 		if not cross then return end
 		local w, h = g("Application").resolution()
-		-- In split screen the bar shrinks with the height of the view, as it sits around its middle.
+		-- In split screen the bar shrinks with the view, as the other marks around the crosshair do. The
+		-- reload button is a text to read, so it stays as large as alone.
 		local part = 1
 		if slot.on then
 			local _, vh = g("CameraManager").viewport:window()
-			part = vh / h
+			part = radar.tall(vh) / h
 		end
 		local user = math.max(0.5, math.min(2, tonumber(env.config.get("ammo_bar_scale")) or 1))
 		local ring = hud_scale(hud and hud.hd_gui, w, h) * M.SIZE * user * part
@@ -264,7 +265,7 @@ function M.start(env)
 		end
 		if empty and (rounds or kind == "beamweapon") and not discharge and not rp then
 			kit:layer(424)
-			local room = 2 * (11 - M.WIDTH) * ring * 0.9
+			local room = 2 * (11 - M.WIDTH) * ring / part * 0.9
 			local bx, by = f(0.5, r2 + e + M.BUTTON_GAP * ring + room / 2)
 			look.draw_button(kit, look.reload_button(nil), bx, by, room)
 		end
