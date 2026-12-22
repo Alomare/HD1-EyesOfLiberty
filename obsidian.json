@@ -88,6 +88,7 @@
     "src/crosshair.lua",
     "src/view.lua",
     "src/ship.lua",
+    "src/eagle.lua",
     "src/strikes.lua",
     "src/radar.lua",
     "src/hits.lua",
@@ -314,6 +315,10 @@
       "group": "picture", "part": "view", "scope": "client",
       "label": { "en": "Ship in the sky", "pt-BR": "Nave no céu", "zh-CN": "空中的战舰", "fr": "Vaisseau dans le ciel", "es": "Nave en el cielo", "ru": "Корабль в небе" },
       "description": { "en": "In third person during a mission, the Super Destroyer of the loading screen hangs in the sky, side on, high over the horizon on the side away from the sun.", "pt-BR": "Em terceira pessoa durante uma missão, o Super Destroyer da tela de carregamento fica no céu, de lado, alto sobre o horizonte, do lado oposto ao sol.", "zh-CN": "任务中处于第三人称时，加载画面中的 Super Destroyer 侧身悬挂在天空中，高悬于背向太阳一侧的地平线上方。", "fr": "À la troisième personne pendant une mission, le Super Destroyer de l'écran de chargement est suspendu dans le ciel, de profil, haut au-dessus de l'horizon, du côté opposé au soleil.", "es": "En tercera persona durante una misión, el Super Destroyer de la pantalla de carga cuelga en el cielo, de lado, alto sobre el horizonte, en el lado opuesto al sol.", "ru": "От третьего лица на задании Super Destroyer с экрана загрузки висит в небе боком, высоко над горизонтом, на стороне, противоположной солнцу." } },
+    { "id": "eagle_flybys", "type": "toggle", "default": true,
+      "group": "picture", "part": "view", "scope": "client",
+      "label": { "en": "Eagle-1 Flybys", "pt-BR": "Sobrevoos da Eagle-1" },
+      "description": { "en": "Shows aircraft flying over Eagle air support attacks during missions.", "pt-BR": "Exibe aeronaves sobrevoando os ataques de apoio aéreo da Eagle durante as missões." } },
     { "id": "max_weapon_range", "type": "toggle", "default": true,
       "group": "lobby", "part": "weapon_range",
       "label": { "en": "Ballistics revamp", "pt-BR": "Balística reformulada", "zh-CN": "弹道改版", "fr": "Balistique revue", "es": "Balística renovada", "ru": "Переработанная баллистика" },
@@ -368,6 +373,15 @@
     { "type": "texture", "name": "eyesofliberty/hud/eol_ring", "bundle": "9cf71054ea26dddf", "data": "res/hud_ring.texture", "part": "view" },
     { "type": "texture", "name": "eyesofliberty/hud/eol_hurt", "bundle": "9cf71054ea26dddf", "data": "res/hud_hurt.texture", "part": "view" },
     { "type": "texture", "name": "eyesofliberty/hud/eol_hit", "bundle": "9cf71054ea26dddf", "data": "res/hud_hit.texture", "part": "view" },
-    { "type": "material", "name": "eyesofliberty/hud", "bundle": "9cf71054ea26dddf", "data": "res/hud.material", "part": "view" }
+    { "type": "material", "name": "eyesofliberty/hud", "bundle": "9cf71054ea26dddf", "data": "res/hud.material", "part": "view" },
+    {"type": "unit", "name": "eyesofliberty/eagle_01", "bundle": "68e5a323f59aa64c", "data": "res/eagle_01.unit", "part": "view"},
+    {"type": "material", "name": "eyesofliberty/eagle_01", "bundle": "68e5a323f59aa64c", "data": "res/eagle_01.material", "part": "view"},
+    {"type": "bones", "name": "eyesofliberty/eagle_01", "bundle": "68e5a323f59aa64c", "data": "res/eagle_01.bones", "part": "view"},
+    {"type": "state_machine", "name": "eyesofliberty/eagle_01", "bundle": "68e5a323f59aa64c", "data": "res/eagle_01.state_machine", "part": "view"},
+    {"type": "particles", "name": "eyesofliberty/eagle/engine_fx", "bundle": "68e5a323f59aa64c", "data": "res/eagle_engine_fx.particles", "part": "view"},
+    {"type": "material", "name": "eyesofliberty/eagle/engine_fx", "bundle": "68e5a323f59aa64c", "data": "res/eagle_engine_fx.material", "part": "view"},
+    {"type": "particles", "name": "eyesofliberty/eagle/engine_silent", "bundle": "68e5a323f59aa64c", "data": "res/engine_silent.particles", "part": "view"},
+    {"type": "material", "name": "eyesofliberty/eagle/engine_silent", "bundle": "68e5a323f59aa64c", "data": "res/engine_silent.material", "part": "view"},
+    {"type": "texture", "name": "eyesofliberty/eagle/engine_transparent", "bundle": "68e5a323f59aa64c", "data": "res/engine_transparent.texture", "part": "view"}
   ]
 }
