@@ -9,6 +9,8 @@
 --
 -- When the Helldiver dies, the whole screen is tinted red (DEATH_ALPHA) and the tint fades out over
 -- DEATH_FADE seconds. The death is seen in the frame: the avatar's health turns is_dead.
+local slot = obsidian.module("src/slot")
+local obsidian, g = slot.obsidian, slot.g
 local scoped = obsidian.module("src/scoped")
 local shake = obsidian.module("src/shake")
 local art = obsidian.module("src/art")
@@ -93,8 +95,6 @@ function M.clear()
 	M.death.age, M.death.unit, M.death.dead = math.huge, nil, false
 end
 
-local function g(name) return rawget(_G, name) end
-
 function M.start(env)
 	local config = env.config
 	local on = config.get("hurt_feedback") ~= false
@@ -154,7 +154,7 @@ function M.start(env)
 		local w, h, x0, y0 = cm.viewport:window()
 		local c = M.COLOR
 		if tint >= 1 then
-			g("Gui").rect(gui, g("Vector3")(x0 or 0, y0 or 0, M.DEATH_LAYER), g("Vector2")(w, h), g("Color")(math.floor(tint + 0.5), c[1], c[2], c[3]))
+			g("Gui").rect(gui, g("Vector3")((x0 or 0) - art.x, (y0 or 0) - art.y, M.DEATH_LAYER), g("Vector2")(w, h), g("Color")(math.floor(tint + 0.5), c[1], c[2], c[3]))
 		end
 		if s > 0.004 then
 			art.draw(gui, "eol_hurt", x0 or 0, y0 or 0, w, h, M.LAYER, math.floor(M.ALPHA * s + 0.5), c[1], c[2], c[3])

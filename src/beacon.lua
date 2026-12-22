@@ -6,12 +6,12 @@
 -- same icon at SIZE of theirs, on the HUD gui (Hud.hd_gui). The beam is taken as BEAM metres straight
 -- up from the beacon. Of the beams the crosshair is within NEAR design pixels of, the nearest shows,
 -- whole within CORE pixels and fading out past it (M.opacity).
+local slot = obsidian.module("src/slot")
+local obsidian, g = slot.obsidian, slot.g
 local frustum = obsidian.module("src/frustum")
 local edge = obsidian.module("src/edge")
 
 local M = {}
-
-local function g(name) return rawget(_G, name) end
 
 M.BEAM = 25           -- metres of beam above the beacon
 M.NEAR = 40           -- design pixels (1280 x 720) from the beam that count as on it
@@ -63,7 +63,7 @@ function M.draw(hud, env, dt)
 	local cm = g("CameraManager")
 	if not (gui and view and view.position and view.forward and cm and cm.viewport) then return end
 	local c = state.crosshair
-	local w, h = cm.viewport:window()
+	local w, h, x0, y0 = cm.viewport:window()
 	if not (w and h and w > 0 and h > 0) then return end
 	local cam = frustum.camera_from(view.position, view.forward, math.rad(view.fov or 70))
 	local scale = gui.ui_scale or h / 720
@@ -75,7 +75,7 @@ function M.draw(hud, env, dt)
 			if depth <= 0.3 then return end
 			local tx, ty = top_in_view(cam, p, M.BEAM, w, h)
 			if not tx then return end
-			local x, y, off = M.on_beam(bx, by, tx, ty, c.x, c.y)
+			local x, y, off = M.on_beam(bx, by, tx, ty, c.x - (x0 or 0), c.y - (y0 or 0))
 			if off <= M.NEAR * scale and (not best or off < best.off) then
 				best = { off = off, x = x, y = y, icon = icon, iw = iw, ih = ih, key = icon .. string.format("%.0f %.0f", p.x, p.y) }
 			end
@@ -109,7 +109,7 @@ function M.start(env)
 	env.config.on_change("beacon_icon", function(v) on = v ~= false end)
 	local warned, wait = false, 0
 	obsidian.hook("Hud", "draw_plugins", function(original, self, dt, ...)
-		local r = { original(self, dt, ...) }
+		original(self, dt, ...)
 		if wait > 0 then
 			wait = wait - 1
 		elseif on and env.state.active and not env.state.watching then
@@ -129,7 +129,6 @@ function M.start(env)
 		else
 			M.shown = nil
 		end
-		return unpack(r)
 	end, env.VIEW)
 end
 

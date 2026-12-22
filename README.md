@@ -22,6 +22,16 @@ Third Person Camera replaces 28 game scripts, so mods that change the same parts
 
 On gamepads, the right stick turns the camera and holding the left trigger aims. While aiming, the reload button throws grenades. Tapping the left stick while aiming swaps shoulders; that click does not sprint. While the death cam follows allies, left and right click switch between them.
 
+## Split screen
+
+With 2 to 4 players on one computer in third person, the screen splits in missions, and each player gets a view, a HUD and menus. On the ship, those players share the top-down camera. The options in Obsidian are:
+
+- Split screen: on by default. When it is off, those players share the top-down camera.
+- Layout for 2 players: side by side, or top and bottom.
+- Layout for 3 players: a large view for the first player, on top or at the bottom.
+- Layout for 4 players: a 2 x 2 grid or 4 columns.
+- Gap between views: 0 to 40 pixels.
+
 ## Playing with others
 
 The camera and everything on screen work in any lobby. 5 session features change the game for the whole lobby:
@@ -38,7 +48,7 @@ Pings show only for teammates with the mod. Nothing goes to the game chat.
 
 ## Known issues
 
-- Local co-op players share one screen, so the camera goes back to top-down while a second local player is in, and comes back after.
+- In split screen, text chat, hints and subtitles show in every view, and sound is heard from the position of the first player.
 - The mod stays off while Third Person Camera, Unleashed Camera or Integrated Third Person is installed.
 
 First person is in development, for separate beta versions.

@@ -14,9 +14,9 @@
 -- (avatar, shuttle) on the machine that owns the avatar, and StateGame.on_avatar_extract clears the
 -- player's avatar_unit and sets has_extracted (state_game.lua). src/camera.lua hands the shuttle over
 -- through M.board.
+local slot = obsidian.module("src/slot")
+local obsidian, g = slot.obsidian, slot.g
 local M = {}
-
-local function g(name) return rawget(_G, name) end
 
 M.ALLY_DELAY = 4      -- seconds on the body before the camera moves to a living ally
 M.BODY_LIFT = 0.6     -- metres above the hips that the camera turns about

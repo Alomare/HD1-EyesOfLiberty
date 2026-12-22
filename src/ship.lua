@@ -77,6 +77,7 @@ local function spawn(env, view, state)
 	for i = 0, U.num_meshes(unit) - 1 do pcall(U.set_mesh_visibility, unit, i, false, "shadow_caster") end
 	local ok, sun = pcall(env.api.world.planet_shading, "sun_direction")
 	ship.bearing = M.bearing(ok and sun or nil)
+	ship.settle = 180
 	env.log("Eyes of Liberty: Super Destroyer in the sky")
 end
 
@@ -91,6 +92,12 @@ local function update(env, view)
 	if not ship.unit then spawn(env, view, state) end
 	if not ship.unit then return end
 	local U, V3, Q = g("Unit"), g("Vector3"), g("Quaternion")
+	-- The first frames of a mission hold another environment's sun.
+	if (ship.settle or 0) > 0 then
+		ship.settle = ship.settle - 1
+		local ok, sun = pcall(env.api.world.planet_shading, "sun_direction")
+		if ok and sun then ship.bearing = M.bearing(sun) end
+	end
 	local at = M.place(view.position, ship.bearing)
 	ship.at = at
 	pcall(U.teleport_local_position, ship.unit, 0, V3(at.x, at.y, at.z))

@@ -9,6 +9,8 @@
 -- hitpoints_real drops. A working personal shield takes the hit instead, in
 -- ShieldComponent.on_damage_taken. A vehicle counts on the machine that runs it, usually the machine
 -- of the player who called it in.
+local slot = obsidian.module("src/slot")
+local obsidian, g = slot.obsidian, slot.g
 local scoped = obsidian.module("src/scoped")
 local radar = obsidian.module("src/radar")
 local art = obsidian.module("src/art")
@@ -79,8 +81,6 @@ function M.way(px, py, x, y)
 end
 
 -- The game -----------------------------------------------------------------------------------------
-
-local function g(name) return rawget(_G, name) end
 
 -- A bar pointing outward from (cx, cy) at angle theta (radians, x right, y up), from r0 to r1 pixels out
 -- and `half` wide each side: "eol_hit" of the mod's art (white, fading outward as a smooth gradient),
@@ -227,7 +227,7 @@ function M.start(env)
 					local strength = M.strength(s.age) * M.ALPHA
 					local color = M.COLORS[s.kind] or M.COLORS.health
 					local theta = radar.screen_angle(radar.bearing(dx, dy, hx, hy))
-					M.draw_bar(gui, cx, cy, theta, r0, r1, half, floor(strength * 255 + 0.5), color[1], color[2], color[3])
+					M.draw_bar(gui, cx - art.x, cy - art.y, theta, r0, r1, half, floor(strength * 255 + 0.5), color[1], color[2], color[3])
 				end
 			end
 		end

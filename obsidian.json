@@ -68,6 +68,7 @@
   "entry": "main.lua",
   "modules": [
     "src/config.lua",
+    "src/slot.lua",
     "src/art.lua",
     "src/hurt.lua",
     "src/scoped.lua",
@@ -101,7 +102,11 @@
     "src/ammo_look.lua",
     "src/ammobar.lua",
     "src/alarm.lua",
-    "src/session.lua"
+    "src/session.lua",
+    "src/split_layout.lua",
+    "src/split_hud.lua",
+    "src/split_menu.lua",
+    "src/split.lua"
   ],
   "requires": [
     "obsidian.api"
@@ -118,6 +123,7 @@
     { "id": "indicators", "label": { "en": "Indicators", "pt-BR": "Indicadores", "zh-CN": "指示器", "fr": "Indicateurs", "es": "Indicadores", "ru": "Индикаторы" } },
     { "id": "damage", "label": { "en": "Damage and alarms", "pt-BR": "Dano e alarmes", "zh-CN": "伤害与警报", "fr": "Dégâts et alarmes", "es": "Daño y alarmas", "ru": "Урон и тревоги" } },
     { "id": "picture", "label": { "en": "Picture", "pt-BR": "Imagem", "zh-CN": "画面", "fr": "Image", "es": "Imagen", "ru": "Изображение" } },
+    { "id": "split", "label": { "en": "Split screen", "pt-BR": "Tela dividida", "zh-CN": "分屏", "fr": "Écran partagé", "es": "Pantalla dividida", "ru": "Разделённый экран" } },
     { "id": "lobby", "label": { "en": "Session features", "pt-BR": "Recursos da partida", "zh-CN": "联机功能", "fr": "Fonctions de la partie", "es": "Funciones de la partida", "ru": "Функции лобби" } }
   ],
   "options": [
@@ -319,6 +325,29 @@
       "group": "picture", "part": "view", "scope": "client",
       "label": { "en": "Eagle-1 flybys", "pt-BR": "Sobrevoos da Eagle-1", "zh-CN": "飞鹰一号飞越", "fr": "Passages d'Eagle-1", "es": "Pasadas de Eagle-1", "ru": "Пролёты Eagle-1" },
       "description": { "en": "In third person during a mission, Eagle-1 flies over each airstrike, napalm strike, strafing run and dive bomb.", "pt-BR": "Em terceira pessoa durante uma missão, a Eagle-1 sobrevoa cada ataque aéreo, ataque de napalm, rajada aérea e bomba de mergulho.", "zh-CN": "任务中处于第三人称时，飞鹰一号会飞越每次空袭、凝固汽油弹空袭、机枪扫射和俯冲轰炸。", "fr": "À la troisième personne pendant une mission, Eagle-1 survole chaque frappe aérienne, frappe au napalm, mitraillage et bombardement en piqué.", "es": "En tercera persona durante una misión, Eagle-1 sobrevuela cada ataque aéreo, ataque de napalm, pasada de ametrallamiento y bombardeo en picado.", "ru": "От третьего лица на задании Eagle-1 пролетает над каждым авиаударом, ударом напалмом, штурмовкой и бомбардировкой с пикирования." } },
+    { "id": "split_screen", "type": "toggle", "default": true,
+      "group": "split", "part": "view", "scope": "client",
+      "label": { "en": "Split screen", "pt-BR": "Tela dividida", "zh-CN": "分屏", "fr": "Écran partagé", "es": "Pantalla dividida", "ru": "Разделённый экран" },
+      "description": { "en": "With two or more players on one computer in third person, each player gets a view, a HUD and menus. Off, those players share the top-down camera.", "pt-BR": "Com dois ou mais jogadores em um computador em terceira pessoa, cada jogador tem uma vista, uma HUD e menus. Desligado, esses jogadores dividem a câmera de cima.", "zh-CN": "同一台电脑上有两名或更多玩家且处于第三人称时，每名玩家都有单独的视图、HUD 和菜单。关闭时，这些玩家共用俯视镜头。", "fr": "Avec deux joueurs ou plus sur un ordinateur à la troisième personne, chaque joueur a une vue, un HUD et des menus. Désactivé, ces joueurs partagent la caméra du dessus.", "es": "Con dos o más jugadores en un ordenador en tercera persona, cada jugador tiene una vista, un HUD y menús. Desactivado, esos jugadores comparten la cámara cenital.", "ru": "Если за одним компьютером двое или больше игроков, от третьего лица у каждого игрока есть вид, HUD и меню. Если выключено, эти игроки делят камеру сверху." } },
+    { "id": "split_two", "type": "choice", "default": "side",
+      "choices": [ { "id": "side", "label": { "en": "Side by side", "pt-BR": "Lado a lado", "zh-CN": "左右并排", "fr": "Côte à côte", "es": "Lado a lado", "ru": "Рядом" } }, { "id": "stacked", "label": { "en": "Top and bottom", "pt-BR": "Em cima e embaixo", "zh-CN": "上下排列", "fr": "En haut et en bas", "es": "Arriba y abajo", "ru": "Сверху и снизу" } } ],
+      "group": "split", "part": "view", "scope": "client",
+      "label": { "en": "Layout for 2 players", "pt-BR": "Disposição para 2 jogadores", "zh-CN": "2 名玩家的布局", "fr": "Disposition pour 2 joueurs", "es": "Disposición para 2 jugadores", "ru": "Расположение для 2 игроков" },
+      "description": { "en": "How the screen splits for 2 players.", "pt-BR": "Como a tela se divide para 2 jogadores.", "zh-CN": "2 名玩家时屏幕的分割方式。", "fr": "Comment l'écran se partage pour 2 joueurs.", "es": "Cómo se divide la pantalla para 2 jugadores.", "ru": "Как экран делится для 2 игроков." } },
+    { "id": "split_three", "type": "choice", "default": "top",
+      "choices": [ { "id": "top", "label": { "en": "Large view on top", "pt-BR": "Vista grande em cima", "zh-CN": "大视图在上", "fr": "Grande vue en haut", "es": "Vista grande arriba", "ru": "Большой вид сверху" } }, { "id": "bottom", "label": { "en": "Large view at the bottom", "pt-BR": "Vista grande embaixo", "zh-CN": "大视图在下", "fr": "Grande vue en bas", "es": "Vista grande abajo", "ru": "Большой вид снизу" } } ],
+      "group": "split", "part": "view", "scope": "client",
+      "label": { "en": "Layout for 3 players", "pt-BR": "Disposição para 3 jogadores", "zh-CN": "3 名玩家的布局", "fr": "Disposition pour 3 joueurs", "es": "Disposición para 3 jugadores", "ru": "Расположение для 3 игроков" },
+      "description": { "en": "How the screen splits for 3 players. The first player gets the large view.", "pt-BR": "Como a tela se divide para 3 jogadores. O primeiro jogador fica com a vista grande.", "zh-CN": "3 名玩家时屏幕的分割方式。第一名玩家使用大视图。", "fr": "Comment l'écran se partage pour 3 joueurs. Le premier joueur a la grande vue.", "es": "Cómo se divide la pantalla para 3 jugadores. El primer jugador tiene la vista grande.", "ru": "Как экран делится для 3 игроков. Большой вид у первого игрока." } },
+    { "id": "split_four", "type": "choice", "default": "grid",
+      "choices": [ { "id": "grid", "label": { "en": "2 x 2 grid", "pt-BR": "Grade 2 x 2", "zh-CN": "2 x 2 网格", "fr": "Grille 2 x 2", "es": "Cuadrícula 2 x 2", "ru": "Сетка 2 x 2" } }, { "id": "columns", "label": { "en": "4 columns", "pt-BR": "4 colunas", "zh-CN": "4 列", "fr": "4 colonnes", "es": "4 columnas", "ru": "4 столбца" } } ],
+      "group": "split", "part": "view", "scope": "client",
+      "label": { "en": "Layout for 4 players", "pt-BR": "Disposição para 4 jogadores", "zh-CN": "4 名玩家的布局", "fr": "Disposition pour 4 joueurs", "es": "Disposición para 4 jugadores", "ru": "Расположение для 4 игроков" },
+      "description": { "en": "How the screen splits for 4 players.", "pt-BR": "Como a tela se divide para 4 jogadores.", "zh-CN": "4 名玩家时屏幕的分割方式。", "fr": "Comment l'écran se partage pour 4 joueurs.", "es": "Cómo se divide la pantalla para 4 jugadores.", "ru": "Как экран делится для 4 игроков." } },
+    { "id": "split_gap", "type": "number", "default": 4, "min": 0, "max": 40, "step": 2,
+      "group": "split", "part": "view", "scope": "client",
+      "label": { "en": "Gap between views (px)", "pt-BR": "Espaço entre as vistas (px)", "zh-CN": "视图间距（像素）", "fr": "Écart entre les vues (px)", "es": "Separación entre vistas (px)", "ru": "Промежуток между видами (пикс.)" },
+      "description": { "en": "Pixels of black between the views of a split screen. 0 leaves no gap.", "pt-BR": "Pixels de preto entre as vistas da tela dividida. 0 não deixa espaço.", "zh-CN": "分屏视图之间黑色间隔的像素数。0 表示没有间隔。", "fr": "Pixels de noir entre les vues de l'écran partagé. 0 ne laisse aucun écart.", "es": "Píxeles de negro entre las vistas de la pantalla dividida. 0 no deja separación.", "ru": "Чёрные пиксели между видами разделённого экрана. 0 убирает промежуток." } },
     { "id": "max_weapon_range", "type": "toggle", "default": true,
       "group": "lobby", "part": "weapon_range",
       "label": { "en": "Ballistics revamp", "pt-BR": "Balística reformulada", "zh-CN": "弹道改版", "fr": "Balistique revue", "es": "Balística renovada", "ru": "Переработанная баллистика" },
@@ -351,6 +380,7 @@
   ],
   "resources": [
     { "type": "render_config", "name": "#1a9c33dcd0301dfd", "bundle": "1a9c33dcd0301dfd", "data": "res/render_config.bin", "part": "view", "when": { "fix_sky": true } },
+    { "type": "render_config", "name": "#1a9c33dcd0301dfd", "bundle": "1a9c33dcd0301dfd", "data": "res/render_config_plain.bin", "part": "view", "when": { "fix_sky": false } },
     { "type": "texture", "name": "eyesofliberty/sky/dawn_map", "bundle": "9cf71054ea26dddf", "data": "res/sky_dawn.texture", "part": "view", "when": { "fix_sky": true } },
     { "type": "material", "name": "eyesofliberty/sky/dawn", "bundle": "9cf71054ea26dddf", "data": "res/sky_dawn.material", "part": "view", "when": { "fix_sky": true } },
     { "type": "unit", "name": "eyesofliberty/sky/dawn", "bundle": "9cf71054ea26dddf", "data": "res/sky_dawn.unit", "part": "view", "when": { "fix_sky": true } },

@@ -19,11 +19,11 @@
 --
 -- Everything else (the HUD, the aim, camera particles, other mods) keeps the game's camera. Off in the
 -- top-down view.
+local slot = obsidian.module("src/slot")
+local obsidian, g = slot.obsidian, slot.g
 local scoped = obsidian.module("src/scoped")
 
 local M = {}
-
-local function g(name) return rawget(_G, name) end
 
 M.UNIT = "core/units/camera" -- what ViewportProxy.init spawns
 M.COUNT = 3                  -- copies drawn in turn
@@ -89,24 +89,27 @@ function M.take(viewport)
 end
 
 function M.start(env)
-	local failed = false
+	local warned, wait = false, 0
 	local function stop(err)
-		failed, M.ready = true, nil
-		env.log("Eyes of Liberty: drawn camera stopped: " .. tostring(err))
+		wait, M.ready = 300, nil
+		if warned then return end
+		warned = true
+		env.log("Eyes of Liberty: drawn camera: " .. tostring(err))
 	end
 	local function viewport()
 		local cm = g("CameraManager")
 		return type(cm) == "table" and cm.viewport
 	end
 	obsidian.hook("World", "update_scene", function(original, world, ...)
-		if not failed and env.state.active and env.view then
+		if wait == 0 and env.state.active and env.view then
 			local ok, err = pcall(M.prepare, world, viewport())
 			if not ok then stop(err) end
 		end
 		return original(world, ...)
 	end, env.VIEW)
 	obsidian.hook("WorldManager", "render", function(original, ...)
-		if failed or not (env.state.active and env.view) then
+		if wait > 0 then wait = wait - 1 end
+		if wait > 0 or not (env.state.active and env.view) then
 			M.ready = nil
 			return original(...)
 		end

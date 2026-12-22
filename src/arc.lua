@@ -14,6 +14,8 @@
 -- colour, each with a soft drop shadow (the same bar, dark, a little down and right) so it reads on snow
 -- and sky as on rock; where it lands, a plain white ring of the mod's own art (src/art.lua), laid flat
 -- on the ground in perspective, with the same shadow.
+local slot = obsidian.module("src/slot")
+local obsidian, g = slot.obsidian, slot.g
 local frustum = obsidian.module("src/frustum")
 local art = obsidian.module("src/art")
 
@@ -39,8 +41,6 @@ M.THROW_STATES = { "CharacterStateThrow", "CharacterStateStratagemsThrow", "Char
 M.PAUSE = 300
 
 local sqrt, atan2, min, max, floor = math.sqrt, math.atan2, math.min, math.max, math.floor
-
-local function g(name) return rawget(_G, name) end
 
 -- Pure parts ----------------------------------------------------------------------------------------
 
@@ -468,7 +468,8 @@ end
 -- Draws a flight's dashes from `scroll` metres in and its landing ring, `fade` (0 to 1) strong.
 -- rings: { at, radius } to draw instead of the one ring at `land` (a launcher's blasts).
 function M.render(gui, view, cm, points, land, scroll, fade, rings)
-	local w, h = cm.viewport:window()
+	local w, h, x0, y0 = cm.viewport:window()
+	x0, y0 = x0 or 0, y0 or 0
 	local cam = frustum.camera_from(view.position, view.forward, math.rad(view.fov or 70))
 	local V2, V3, C, G, R2D = g("Vector2"), g("Vector3"), g("Color"), g("Gui"), g("Rotation2D")
 	local s = gui.ui_scale or h / 720
@@ -538,8 +539,8 @@ function M.render(gui, view, cm, points, land, scroll, fade, rings)
 			local rh = math.max(math.abs(ty - by), 2)
 			local ring_gui = art.gui()
 			if ring_gui then
-				art.draw(ring_gui, "eol_ring", cx - rw / 2 + sh, cy - rh / 2 - sh, rw, rh, M.LAYER - 1, floor(M.SHADOW_ALPHA * fade + 0.5), 0, 0, 0)
-				art.draw(ring_gui, "eol_ring", cx - rw / 2, cy - rh / 2, rw, rh, M.LAYER, floor(M.RING_ALPHA * fade + 0.5), 255, 255, 255)
+				art.draw(ring_gui, "eol_ring", x0 + cx - rw / 2 + sh, y0 + cy - rh / 2 - sh, rw, rh, M.LAYER - 1, floor(M.SHADOW_ALPHA * fade + 0.5), 0, 0, 0)
+				art.draw(ring_gui, "eol_ring", x0 + cx - rw / 2, y0 + cy - rh / 2, rw, rh, M.LAYER, floor(M.RING_ALPHA * fade + 0.5), 255, 255, 255)
 			end
 		end
 	end
@@ -579,7 +580,7 @@ function M.start(env)
 	end
 	local warned, wait = false, 0
 	obsidian.hook("Hud", "draw_plugins", function(original, self, dt, ...)
-		local r = { original(self, dt, ...) }
+		original(self, dt, ...)
 		local held = M.held
 		if held and frame - held.frame > 2 then M.held, held = nil, nil end
 		if wait > 0 then
@@ -596,7 +597,6 @@ function M.start(env)
 				end
 			end
 		end
-		return unpack(r)
 	end, env.VIEW)
 end
 

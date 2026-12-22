@@ -28,9 +28,9 @@
 --
 -- Repeats: each kick adds its strength to a fatigue that wears off at FATIGUE_RATE a second, and a new
 -- kick is exp(-TIRE * fatigue) as strong, so a barrage gives a few strong kicks and then small ones.
+local slot = obsidian.module("src/slot")
+local obsidian, g = slot.obsidian, slot.g
 local M = {}
-
-local function g(name) return rawget(_G, name) end
 
 M.BASE = 2000         -- energy of a frag grenade, about
 M.REACH = 9           -- metres a BASE blast reaches

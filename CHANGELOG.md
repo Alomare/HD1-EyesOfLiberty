@@ -4,8 +4,15 @@ New, changed, fixed or removed features, one line each, brief and direct. The se
 
 ## Next
 
+- New: Split screen. In missions with 2 to 4 players on one computer in third person, each player gets a view, a HUD and menus. Before, the camera went back to top-down while a second local player was in.
+- New: Split screen options in Obsidian: a switch, the layouts for 2, 3 and 4 players, and the gap between views.
 - New: In third person, Eagle-1 flies over airstrikes, napalm strikes, strafing runs and dive bombs. The Eagle-1 flybys option switches this off. Made by carloscavalo.
 - Changed: On gamepads, a tap of the left stick while aiming swaps the camera shoulder, and that click does not sprint. Before, a tap of the right stick swapped it, also when melee was bound there.
+- Fixed: On the ship in third person, name tags and terminal prompts trailed the camera by a frame. Now they keep up with it.
+- Fixed: One error in the crosshair, ammo bar, fog, aim pose or loose weapon parts switched that part off until the game was restarted. Now the part starts again after a few seconds.
+- Fixed: After an error at the start of a mission, the planet's fog could stay on the ship and in the menus.
+- Fixed: The Super Destroyer in the sky, and the shots that come from it, could take the wrong side of the sky when a mission started.
+- Changed: The alarm stripes, enemy detection and weapon range take less work each frame.
 - New: The options, keys and session features in Obsidian now read in Brazilian Portuguese, Simplified Chinese, French, Spanish and Russian, following the language of Obsidian. Before, they were in English only.
 
 ## 1.2.4

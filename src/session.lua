@@ -107,15 +107,19 @@ function M.with_entities(entities, fn, ...)
 	return unpack(results, 2, table.maxn(results))
 end
 
+-- Puts t[key] back after a pcall and answers what it answered, with no table made for it.
+local function restore(t, key, value, ok, ...)
+	t[key] = value
+	if not ok then error((...), 0) end
+	return ...
+end
+
 -- The same for one state table.
 function M.with_state(state, fn, ...)
 	if type(state) ~= "table" or not raised(state.range) then return fn(...) end
 	local range = state.range
 	state.range = M.MAX_RANGE
-	local results = { pcall(fn, ...) }
-	state.range = range
-	if not results[1] then error(results[2], 0) end
-	return unpack(results, 2, table.maxn(results))
+	return restore(state, "range", range, pcall(fn, ...))
 end
 
 -- Damage falloff (part weapon_range, with the range) --------------------------------------------------
@@ -161,12 +165,18 @@ local live = setmetatable({}, { __mode = "k" }) -- weapon state -> { at = clock,
 local clock = os and os.clock or function() return 0 end
 
 -- Whether laser bolts: a weapon whose hit or tracer effect names a laser keeps its damage.
+local LASER_KEYS = { "effect_hit", "tracer", "tracer_effect", "muzzle_effect" }
+local lasers = setmetatable({}, { __mode = "k" }) -- weapon info -> the answer, asked at every hit
 local function is_laser(info)
-	for _, k in ipairs({ "effect_hit", "tracer", "tracer_effect", "muzzle_effect" }) do
+	local known = lasers[info]
+	if known ~= nil then return known end
+	known = false
+	for _, k in ipairs(LASER_KEYS) do
 		local v = info[k]
-		if type(v) == "string" and v:lower():find("laser", 1, true) then return true end
+		if type(v) == "string" and v:lower():find("laser", 1, true) then known = true break end
 	end
-	return false
+	lasers[info] = known
+	return known
 end
 
 -- Runs a firearm's shot callback with its damage commands lowered by distance.
@@ -276,10 +286,7 @@ function M.with_shadow(context, fn, ...)
 	local s = M.shadow(settings)
 	if s == settings then return fn(...) end
 	context.settings = s
-	local results = { pcall(fn, ...) }
-	context.settings = settings
-	if not results[1] then error(results[2], 0) end
-	return unpack(results, 2, table.maxn(results))
+	return restore(context, "settings", settings, pcall(fn, ...))
 end
 
 local last_cast = setmetatable({}, { __mode = "k" })
@@ -353,6 +360,15 @@ function M.unleashed(masters, units, fn, ...)
 	return unpack(results, 2, table.maxn(results))
 end
 
+-- Adds the avatar and the vehicle of a view to the movers let off the screen.
+function M.unleash_view(units, view)
+	if not (view and view.avatar) then return units end
+	units = units or {}
+	units[view.avatar] = true
+	if view.target then units[view.target] = true end
+	return units
+end
+
 -- A squad split up: one top-down screen each. The game's rules ask the shared top-down screen
 -- (CameraManager:is_position_inside_frustum): a patrol spawns when its place comes onto it (patrol_manager
 -- 304), an alarm is raised only on it (EnemyUtility.check_alert), and ranged enemies such as the
@@ -420,13 +436,16 @@ local function start_free_movement(env)
 	local moving = false
 	hook("MoverComponent", "update_masters", function(original, self, masters, ...)
 		moving = true
-		local view = env.view
+		-- The other players of this computer too, each with a view in split screen (src/split.lua).
+		local units = nil
+		if env.state and env.state.active then units = M.unleash_view(units, env.view) end
+		for _, other in ipairs(env.others or {}) do
+			if other.state.active then units = M.unleash_view(units, other.view) end
+		end
 		local results
-		if not (env.state and env.state.active and view and view.avatar) then
+		if not units then
 			results = { pcall(original, self, masters, ...) }
 		else
-			local units = { [view.avatar] = true }
-			if view.target then units[view.target] = true end
 			results = { pcall(M.unleashed, masters, units, original, self, masters, ...) }
 		end
 		moving = false
@@ -498,10 +517,7 @@ function M.with_throw(context, fn, ...)
 	local s = M.throw_shadow(settings)
 	if s == settings then return fn(...) end
 	context.settings = s
-	local results = { pcall(fn, ...) }
-	context.settings = settings
-	if not results[1] then error(results[2], 0) end
-	return unpack(results, 2, table.maxn(results))
+	return restore(context, "settings", settings, pcall(fn, ...))
 end
 
 local function start_throw_range(env)
@@ -594,7 +610,7 @@ function M.player_places(manager)
 	local EA, U = rawget(_G, "EntityAux"), rawget(_G, "Unit")
 	for unit in pairs(em:get_slave_entities("character")) do
 		local ok, health = pcall(EA.state, unit, "health")
-		if not (ok and type(health) == "table" and health.is_dead) then
+		if U.alive(unit) and not (ok and type(health) == "table" and health.is_dead) then
 			local p = U.world_position(unit, 0)
 			out[#out + 1] = { x = p.x, y = p.y }
 		end

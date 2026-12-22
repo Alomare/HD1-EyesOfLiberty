@@ -15,6 +15,8 @@
 -- CameraManager.follow_spin, the top-down camera's. CameraManager.follow_spin itself stays as the game
 -- has it, because Obsidian API's bots (and the game's leash) turn their own movement by it in the same
 -- update; only the local player's movement commands are turned on by the difference to the view's yaw.
+local slot = obsidian.module("src/slot")
+local obsidian, g = slot.obsidian, slot.g
 local rig = obsidian.module("src/rig")
 local scoped = obsidian.module("src/scoped")
 local frustum = obsidian.module("src/frustum")
@@ -25,8 +27,6 @@ local kick = obsidian.module("src/kick")
 local cursor = obsidian.module("src/cursor")
 
 local M = {}
-
-local function g(name) return rawget(_G, name) end
 
 -- What stops the view, by reason, for tests and the log. Each is a function of (cm).
 M.enabled = true      -- false in the top-down mode
@@ -61,10 +61,15 @@ M.warned = {}
 M.dropped = 0         -- lines logged when the view went back to top-down, at most 20 a launch
 M.last_why = nil      -- why the view stayed top-down last frame, nil while the shoulder camera ran
 M.SHARED_TEXT = "Third person is off: players on one computer share the screen, so the top-down camera stays. It comes back when one player is left."
-M.BACK_TEXT = "One player on this computer: third person is back."
+M.BACK_TEXT = "Third person is back."
 
 local smooth = { pivot = nil, length = nil, aim = 0, target = nil, side = nil, dive = 0, down = 0, sprint = 0 }
 local saved_near = nil
+
+-- Whether this view has the mouse: always, but for split screen, where one player has it.
+function M.has_mouse()
+	return slot.mouse ~= false
+end
 
 -- The local player's master of InputComponent: the avatar, the context of that master, and whether another local
 -- player (a second pad) shares the screen.
@@ -74,17 +79,22 @@ function M.local_master(masters, api)
 	local kbm = rawget(_G, "KEYBOARD_MOUSE_PAD_NUMBER")
 	local settings = g("GameSettings")
 	local main_pad = settings and settings.get_main_pad_number and settings.get_main_pad_number()
+	local function own_pad(pad)
+		if slot.on then return pad == slot.pad end
+		return pad == main_pad or pad == kbm
+	end
 	local found, ctx, others = nil, nil, {}
 	for unit, c in pairs(masters) do
 		local st = type(c) == "table" and c.state
 		if st and st.pad_number ~= nil then
-			local mine = unit == main or (not main and (st.pad_number == main_pad or st.pad_number == kbm))
+			local mine = unit == main or (not main and own_pad(st.pad_number))
 			if mine and not found then found, ctx = unit, c else others[#others + 1] = unit end
 		end
 	end
 	-- Obsidian API's bots drive input masters of this machine too, with pads of their own: they don't
 	-- share the screen the way a second player does.
-	if #others > 0 then
+	-- In split screen each player has a view.
+	if #others > 0 and not slot.on then
 		local bots = api and api.bots and api.bots.all
 		local ok, list = pcall(function() return bots and bots() or {} end)
 		local bot = {}
@@ -193,7 +203,7 @@ function M.read_input(self, unit, ctx, shared, dt)
 	-- Nucleus Co-op run one game window per player, and only one of them is ever in front.
 	local focused = not kbm or M.has_focus()
 	local active = type(data) == "table" and data.is_active and st.has_focus
-	local look = active and focused and not st.character_input_disabled and hud ~= "map" and not st.show_menu_cursor
+	local look = active and focused and not slot.menu and not st.character_input_disabled and hud ~= "map" and not st.show_menu_cursor
 		and not st.mouse_aim_disabled and true or false
 	local fire = active and type(data.fire_button) == "number" and data.fire_button >= 0.5 or false
 	local throw = active and type(data.throw) == "number" and data.throw > 0.1 or false
@@ -546,6 +556,8 @@ end
 -- nil) puts it back.
 M.hide_alarm = false
 function M.fit_particles(cm, view_fov)
+	-- The game links them to the main player's camera.
+	if slot.k > 1 then return end
 	local wide = view_fov and M.particle_scale(view_fov, cm.fov) * M.PARTICLE_MARGIN or 1
 	for name, info in pairs(M.particles) do
 		local scale = (view_fov and info.alarm and M.hide_alarm) and 0 or wide
@@ -583,7 +595,7 @@ function M.release(env, cm)
 	saved_near = nil
 	if type(cm) == "table" and cm.viewport then pcall(M.fit_particles, cm, nil) end
 	local cursors = g("CursorManager")
-	if type(cursors) == "table" then
+	if type(cursors) == "table" and M.has_mouse() then
 		local ok, was = pcall(M.give_cursor_back, cursors)
 		if ok and was and M.cursor_logs < 10 then
 			M.cursor_logs = M.cursor_logs + 1
@@ -650,6 +662,8 @@ function M.watch_look()
 		local ok, alive = pcall(U.alive, input.unit)
 		if ok and alive and not input.look then return false end
 	end
+	-- A controller of split screen turns the view whatever the mouse is doing.
+	if not M.has_mouse() then return not slot.menu end
 	if not M.has_focus() then return false end
 	local cursors = g("CursorManager")
 	if type(cursors) == "table" and cursors.is_shown then
@@ -661,6 +675,7 @@ end
 
 -- The clicks that browse the allies this frame: 1 for the right button, -1 for the left.
 function M.watch_clicks()
+	if not M.has_mouse() then return 0 end
 	local mouse = g("Mouse")
 	if not (mouse and mouse.pressed and mouse.button_index) then return 0 end
 	local ok, step = pcall(function()
@@ -752,6 +767,10 @@ end
 -- The pads of this player: the main pad and the keyboard's.
 function M.own_pads()
 	local out = {}
+	if slot.on then
+		if slot.pad ~= nil then out[slot.pad] = true end
+		return out
+	end
 	local kbm = rawget(_G, "KEYBOARD_MOUSE_PAD_NUMBER")
 	if kbm ~= nil then out[kbm] = true end
 	local settings = g("GameSettings")
@@ -1033,7 +1052,7 @@ function M.apply(env, cm, dt, pose)
 		pcall(scatter.move_observer, cm.scatter_system, cm.observer_id, V3(smooth.pivot.x + f.x * 20, smooth.pivot.y + f.y * 20, pose.ground + 10))
 	end
 	local tw, M4 = g("TimpaniWorld"), g("Matrix4x4")
-	if tw and M4 and cm.timpani_world then
+	if tw and M4 and cm.timpani_world and slot.k == 1 then
 		pcall(tw.set_listener, cm.timpani_world, 0, M4.from_quaternion_position(rotation, V3(position.x, position.y, position.z)))
 	end
 
@@ -1085,6 +1104,7 @@ end
 -- the middle of the window, so it never reaches the edge of a windowed game.
 local mouse_ids, last_cursor, skip_cursor = nil, nil, false
 function M.mouse_delta(recenter)
+	if not M.has_mouse() then return nil end
 	local mouse = g("Mouse")
 	if not mouse then return nil end
 	local ok, out = pcall(function()
@@ -1114,6 +1134,32 @@ function M.mouse_delta(recenter)
 		return d
 	end)
 	return ok and out or nil
+end
+
+-- Before the game's camera update: its shakes of this frame are counted afresh.
+function M.before()
+	shake.game.x, shake.game.y = 0, 0
+end
+
+-- After the game's camera update: this view's camera for the frame. placed: the drawn camera wasn't given
+-- the top-down pose, so it gets it here when the shoulder camera doesn't run. src/split.lua calls it for
+-- each of the other players.
+function M.after(env, cm, dt, placed)
+	M.frame = M.frame + 1
+	local ok, drove = pcall(M.drive, env, cm, dt)
+	if not ok then
+		if not M.warned.drive then
+			M.warned.drive = true
+			env.log("Eyes of Liberty: camera stopped: " .. tostring(drove))
+		end
+		pcall(M.release, env, cm)
+	end
+	if placed and not (ok and drove) then pcall(M.game_pose, cm) end
+	if M.has_mouse() then
+		local got, want = pcall(M.hold_wanted, env, cm)
+		M.held = cursor.hold(got and want or false) and true or false
+	end
+	return ok and drove or false
 end
 
 function M.start(env)
@@ -1174,17 +1220,23 @@ function M.start(env)
 	local function enter() inside = true end
 	local function leave() inside = false end
 	obsidian.hook("InputComponent", "update_masters", function(original, self, masters, dt, ...)
-		local unit, ctx, shared = M.local_master(masters, env.api)
-		if unit then
-			M.read_input(self, unit, ctx, shared, dt)
-			if M.input.swap and state.active then M.swap_shoulder(state) end
+		local found, unit, ctx, shared = pcall(M.local_master, masters, env.api)
+		if found and unit then
+			found, unit = pcall(function()
+				M.read_input(self, unit, ctx, shared, dt)
+				if M.input.swap and state.active then M.swap_shoulder(state) end
+			end)
+		end
+		if not found and not M.warned.input then
+			M.warned.input = true
+			env.log("Eyes of Liberty: input: " .. tostring(unit))
 		end
 		if not (state.active and M.view.yaw) then return original(self, masters, dt, ...) end
 		if M.input and M.input.look then
 			local st = ctx and ctx.state
 			-- The software cursor the game eases back to the Helldiver after aiming stays away.
 			if st then st.software_cursor_position, st.software_cursor_start_distance = nil, nil end
-			local cursors = g("CursorManager")
+			local cursors = M.has_mouse() and g("CursorManager")
 			if cursors and cursors.is_shown and cursors:is_shown() then cursors:set_show_cursor(false) end
 		end
 		local r = scoped.pack(scoped.around(enter, leave, original, self, masters, dt, ...))
@@ -1199,7 +1251,8 @@ function M.start(env)
 	-- so a turned one panned the map the way the view faced instead of up the screen.
 	obsidian.hook("InputComponent", "queue_command_master", function(original, self, unit, component, command, data, ...)
 		local cm = g("CameraManager")
-		if inside and state.active and M.view.yaw and M.input and unit == M.input.unit and not M.input.map
+		if inside and ((component == "mover" and command == "set_movement") or (component == "character" and command == "input"))
+			and state.active and M.view.yaw and M.input and unit == M.input.unit and not M.input.map
 			and type(cm) == "table" and type(cm.follow_spin) == "number" and not M.map_open(env) then
 			local turn = rig.spin_of(M.view.yaw) - cm.follow_spin
 			if component == "mover" and command == "set_movement" then
@@ -1211,25 +1264,35 @@ function M.start(env)
 		return original(self, unit, component, command, data, ...)
 	end, env.VIEW)
 
-	-- A tank's tracks and a vehicle's turn read the driver's movement back through follow_spin: with this
-	-- player's vehicle the only one this machine drives, the view's yaw stands there for that update.
+	-- A tank's tracks and a vehicle's turn read the driver's movement back through follow_spin: the view's
+	-- yaw stands there while this player's vehicle updates. The other vehicles of this machine (a bot's,
+	-- another local player's) update on their own before it, as the game goes over them one by one.
 	obsidian.hook("VehicleComponent", "update_masters", function(original, self, masters, ...)
-		local cm = g("CameraManager")
+		-- The game's own table, not the one a slot of split screen stands in for it.
+		local cm = rawget(_G, "CameraManager")
 		local view = env.view
 		if not (state.active and state.vehicle and view and type(cm) == "table" and M.view.yaw and type(masters) == "table"
-			and masters[view.target] and next(masters, next(masters)) == nil) then
+			and masters[view.target]) then
 			return original(self, masters, ...)
+		end
+		if next(masters, next(masters)) ~= nil then
+			local rest = {}
+			for unit, ctx in pairs(masters) do
+				if unit ~= view.target then rest[unit] = ctx end
+			end
+			original(self, rest, ...)
+			masters = { [view.target] = masters[view.target] }
 		end
 		return scoped.swap(cm, "follow_spin", rig.spin_of(M.view.yaw), original, self, masters, ...)
 	end, env.VIEW)
 
 	-- While the game reads input under the shoulder camera, the aiming cursor stays hidden and in place.
 	obsidian.hook("CursorManager", "set_show_cursor", function(original, self, on, ...)
-		if inside and on and state.active and M.input and M.input.look then return original(self, false, ...) end
+		if inside and on and state.active and M.has_mouse() and M.input and M.input.look then return original(self, false, ...) end
 		return original(self, on, ...)
 	end, env.VIEW)
 	obsidian.hook("CursorManager", "set_cursor_position", function(original, self, ...)
-		if inside and state.active and M.input and M.input.look then return end
+		if inside and state.active and M.has_mouse() and M.input and M.input.look then return end
 		return original(self, ...)
 	end, env.VIEW)
 	-- set_cursor hands the game cursor to the window and counts it as shown, and the steps from the
@@ -1237,11 +1300,11 @@ function M.start(env)
 	-- way the hardware cursor came back at the mouse, which the view keeps near the middle. The game
 	-- cursors stay out while the shoulder camera takes the mouse; src/crosshair.lua draws the crosshair.
 	obsidian.hook("CursorManager", "set_cursor", function(original, self, path, ...)
-		if inside and state.active and M.input and M.input.look and M.GAME_CURSORS[path] then return end
+		if inside and state.active and M.has_mouse() and M.input and M.input.look and M.GAME_CURSORS[path] then return end
 		return original(self, path, ...)
 	end, env.VIEW)
 	obsidian.hook("CursorManager", "update", function(original, self, ...)
-		if state.active and (M.watching or (M.input and M.input.look)) and type(self) == "table" then
+		if state.active and M.has_mouse() and (M.watching or (M.input and M.input.look)) and type(self) == "table" then
 			pcall(M.hide_game_cursor, self)
 		end
 		return original(self, ...)
@@ -1251,14 +1314,18 @@ function M.start(env)
 	-- the crew and the terminals were placed for the view of the frame before. While the shoulder view
 	-- is on there, the HUD of the frame is drawn right after the camera update instead.
 	local hud_late, hud_flushing = nil, false
-	obsidian.hook("Hud", "update", function(original, self, ...)
-		local cm = g("CameraManager")
-		if not hud_flushing and state.active and type(cm) == "table" and cm.state == "follow_menu" then
-			hud_late = { self = self, args = scoped.pack(...) }
-			return
-		end
-		return original(self, ...)
-	end, env.VIEW)
+	-- Another script of the game defines an early Hud with an update of its own, which lua/hud/hud writes
+	-- over: a hook made before that goes with it.
+	obsidian.on_require("lua/hud/hud", function()
+		obsidian.hook("Hud", "update", function(original, self, ...)
+			local cm = g("CameraManager")
+			if not hud_flushing and state.active and type(cm) == "table" and cm.state == "follow_menu" then
+				hud_late = { self = self, args = scoped.pack(...) }
+				return
+			end
+			return original(self, ...)
+		end, env.VIEW)
+	end)
 	M.flush_hud = function()
 		local late = hud_late
 		if not late then return end
@@ -1328,7 +1395,7 @@ function M.start(env)
 	end, env.VIEW)
 
 	obsidian.hook("CameraManager", "update", function(original, self, dt, ...)
-		shake.game.x, shake.game.y = 0, 0
+		M.before()
 		-- The shoulder camera of the last frame goes on unless something stops it in this one.
 		local asked, why = pcall(M.blocked, env, self)
 		local still = state.active and asked and (why == nil or ((M.watching or M.hanging) and M.DEATH_WHY[why] ~= nil))
@@ -1338,18 +1405,7 @@ function M.start(env)
 		else
 			r = scoped.pack(original(self, dt, ...))
 		end
-		M.frame = M.frame + 1
-		local ok, drove = pcall(M.drive, env, self, dt)
-		if not ok then
-			if not M.warned.drive then
-				M.warned.drive = true
-				env.log("Eyes of Liberty: camera stopped: " .. tostring(drove))
-			end
-			pcall(M.release, env, self)
-		end
-		if still and not (ok and drove) then pcall(M.game_pose, self) end
-		local got, want = pcall(M.hold_wanted, env, self)
-		M.held = cursor.hold(got and want or false) and true or false
+		M.after(env, self, dt, still)
 		if M.flush_hud then M.flush_hud() end
 		return unpack(r, 1, r.n)
 	end, env.VIEW)

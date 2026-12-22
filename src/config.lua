@@ -44,6 +44,7 @@ local GROUPS = {
 	{ id = "indicators", label = { en = "Indicators" } },
 	{ id = "damage", label = { en = "Damage and alarms" } },
 	{ id = "picture", label = { en = "Picture" } },
+	{ id = "split", label = { en = "Split screen" } },
 }
 M.GROUPS = GROUPS
 
@@ -195,6 +196,24 @@ local ROWS = {
 	{ kind = "toggle", id = "eagle_flybys", group = "picture",
 		label = { en = "Eagle-1 flybys" },
 		info = { en = "Eagle-1 flies over airstrikes, napalm strikes, strafing runs and dive bombs." } },
+	{ kind = "toggle", id = "split_screen", group = "split",
+		label = { en = "Split screen" },
+		info = { en = "Each player on one computer gets a view, a HUD and menus. Off, they share the top-down camera." } },
+	{ kind = "choice", id = "split_two", group = "split",
+		choices = { { id = "side", label = { en = "Side by side" } }, { id = "stacked", label = { en = "Top and bottom" } } },
+		label = { en = "Layout for 2 players" },
+		info = { en = "How the screen splits for 2 players." } },
+	{ kind = "choice", id = "split_three", group = "split",
+		choices = { { id = "top", label = { en = "Large view on top" } }, { id = "bottom", label = { en = "Large view at the bottom" } } },
+		label = { en = "Layout for 3 players" },
+		info = { en = "How the screen splits for 3 players. The first player gets the large view." } },
+	{ kind = "choice", id = "split_four", group = "split",
+		choices = { { id = "grid", label = { en = "2 x 2 grid" } }, { id = "columns", label = { en = "4 columns" } } },
+		label = { en = "Layout for 4 players" },
+		info = { en = "How the screen splits for 4 players." } },
+	{ kind = "number", id = "split_gap", group = "split", min = 0, max = 40, step = 2,
+		label = { en = "Gap between views (px)" },
+		info = { en = "Pixels of black between the views. 0 leaves no gap." } },
 }
 
 M.ROWS = ROWS

@@ -8,9 +8,9 @@
 -- not kinematic, on a node other than the root) gets its node back to the pose it is made with (the
 -- identity: every node of a freshly spawned Rumbler has it) and the actor turned kinematic, so the
 -- part rides with the weapon, folded. The top-down camera gives them back to the physics.
+local slot = obsidian.module("src/slot")
+local obsidian, g = slot.obsidian, slot.g
 local M = {}
-
-local function g(name) return rawget(_G, name) end
 
 M.SLOTS = { "primary_weapon", "sidearm_weapon", "support_weapon" }
 M.held = {}           -- weapon unit -> list of actors made kinematic
@@ -90,16 +90,22 @@ function M.frame(env, view)
 end
 
 function M.start(env)
-	local failed = false
+	local warned, wait = false, 0
 	table.insert(env.on_pose, function(view)
-		if failed then return end
+		if wait > 0 then wait = wait - 1 return end
 		local ok, err = pcall(M.frame, env, view)
 		if not ok then
-			failed = true
-			env.log("Eyes of Liberty: loose parts stopped: " .. tostring(err))
+			wait = 300
+			if not warned then
+				warned = true
+				env.log("Eyes of Liberty: loose parts: " .. tostring(err))
+			end
 		end
 	end)
-	table.insert(env.on_release, function() pcall(M.give_back) end)
+	table.insert(env.on_release, function()
+		pcall(M.give_back)
+		M.logged = {}
+	end)
 end
 
 return M

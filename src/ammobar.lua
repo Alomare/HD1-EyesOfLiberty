@@ -13,12 +13,12 @@
 -- Sizes: the band is Better HUD's ring band at its shoulder view size (3.5 design units wide with a
 -- 1.5 unit border, times 1.5, times the HUD scale); the bar sits RADIUS of the screen height from the
 -- crosshair, past the enemy indicators (0.11) and inside the hit bars (0.15). Scale multiplies both.
+local slot = obsidian.module("src/slot")
+local obsidian, g = slot.obsidian, slot.g
 local look = obsidian.module("src/ammo_look")
 local radar = obsidian.module("src/radar")
 
 local M = {}
-
-local function g(name) return rawget(_G, name) end
 
 M.RADIUS = 0.135      -- of the screen height, from the crosshair to the middle of the band
 -- Design units: the band and the dark border around it, past the ends too. A fifth thinner than 1.0's
@@ -139,7 +139,7 @@ function M.start(env)
 	local quad = { 0, 0, 0, 0, 0, 0, 0, 0 }
 	local t = {}           -- the circle's tracking (src/ammo_look.lua)
 	local last, clock, done_at = nil, 0, nil
-	local failed = false
+	local warned, wait = false, 0
 
 	local function piece(f, t0, t1, r1, r2, color, cx, cy, shade)
 		local ax, ay = f(t0, r1)
@@ -203,9 +203,15 @@ function M.start(env)
 		local cross = state.crosshair and (state.centre or state.crosshair)
 		if not cross then return end
 		local w, h = g("Application").resolution()
+		-- In split screen the bar shrinks with the height of the view, as it sits around its middle.
+		local part = 1
+		if slot.on then
+			local _, vh = g("CameraManager").viewport:window()
+			part = vh / h
+		end
 		local user = math.max(0.5, math.min(2, tonumber(env.config.get("ammo_bar_scale")) or 1))
-		local ring = hud_scale(hud and hud.hd_gui, w, h) * M.SIZE * user
-		local R = M.RADIUS * h * user
+		local ring = hud_scale(hud and hud.hd_gui, w, h) * M.SIZE * user * part
+		local R = M.RADIUS * h * user * part
 		local dx, dy = look.shake_offset(t, clock)
 		local cx, cy = cross.x + dx * ring, cross.y + dy * ring
 		local curved = env.config.get("ammo_bar_curved") ~= false
@@ -266,13 +272,16 @@ function M.start(env)
 	end
 
 	obsidian.on_frame(function()
-		if failed then return end
+		if wait > 0 then wait = wait - 1 return end
 		local dt = rawget(_G, "ENGINE_DT") or 0.016
 		clock = clock + dt
 		local ok, err = pcall(frame, dt)
 		if not ok then
-			failed = true
-			env.log("Eyes of Liberty: ammo bar stopped: " .. tostring(err))
+			wait = 300
+			if not warned then
+				warned = true
+				env.log("Eyes of Liberty: ammo bar: " .. tostring(err))
+			end
 		end
 	end, env.VIEW)
 end

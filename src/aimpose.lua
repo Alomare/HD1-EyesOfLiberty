@@ -15,11 +15,11 @@
 -- Only in the states that hold the weapon up to shoot (src/ergo.lua AIM_STATES). A throw, a weapon
 -- switch or a reload moves the hand far from the weapon's line, and measuring it there bent the
 -- Helldiver far back; out of those states the last bend eases out as it was.
+local slot = obsidian.module("src/slot")
+local obsidian, g = slot.obsidian, slot.g
 local rig = obsidian.module("src/rig")
 
 local M = {}
-
-local function g(name) return rawget(_G, name) end
 
 M.SPINE = { "spine1", "spine2", "spine3" }
 M.PIECES = { "body_unit", "helmet_unit", "heavy_armor_unit", "all_terrain_boots_unit" } -- not the cape
@@ -159,6 +159,8 @@ function M.apply(env, dt)
 	local right = Q.right(U.world_rotation(avatar, 0))
 	local turn = Q(right, math.rad(b / #nodes))
 	local written = { avatar = avatar, world = view.world, nodes = {} }
+	-- Known before the bones turn, so an error halfway leaves none that M.restore can't put back.
+	M.written = written
 	for _, i in ipairs(nodes) do
 		local was = U.local_rotation(avatar, i)
 		local wr = U.world_rotation(avatar, i)
@@ -166,7 +168,6 @@ function M.apply(env, dt)
 		written.nodes[i] = { was = elements(Q, was), now = elements(Q, now) }
 		U.set_local_rotation(avatar, i, now)
 	end
-	M.written = written
 	local world = view.world
 	if world then
 		W.update_unit(world, avatar)
@@ -194,13 +195,18 @@ function M.start(env)
 		if last and last.world == world then pcall(M.restore, g("Unit"), g("Quaternion"), g("World")) end
 		return original(world, ...)
 	end, env.VIEW)
-	local failed = false
+	local warned, wait = false, 0
 	obsidian.hook("World", "update_scene", function(original, world, ...)
-		if not failed and not M.off and env.view and world == env.view.world then
+		if wait > 0 then
+			wait = wait - 1
+		elseif not M.off and env.view and world == env.view.world then
 			local ok, err = pcall(M.apply, env, rawget(_G, "ENGINE_DT") or 0.016)
 			if not ok then
-				failed = true
-				env.log("Eyes of Liberty: aim pose stopped: " .. tostring(err))
+				wait = 300
+				if not warned then
+					warned = true
+					env.log("Eyes of Liberty: aim pose: " .. tostring(err))
+				end
 			end
 		elseif M.off and M.written then
 			pcall(M.restore, g("Unit"), g("Quaternion"), g("World"))

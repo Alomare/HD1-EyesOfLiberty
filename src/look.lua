@@ -233,13 +233,16 @@ function M.frame(env)
 end
 
 function M.start(env)
-	local failed = false
+	local warned, wait = false, 0
 	obsidian.on_frame(function()
-		if failed then return end
+		if wait > 0 then wait = wait - 1 return end
 		local ok, err = pcall(M.frame, env)
 		if not ok then
-			failed = true
-			env.log("Eyes of Liberty: look stopped: " .. tostring(err))
+			wait = 300
+			if not warned then
+				warned = true
+				env.log("Eyes of Liberty: look: " .. tostring(err))
+			end
 		end
 	end, env.VIEW)
 end

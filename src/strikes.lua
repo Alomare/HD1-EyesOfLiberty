@@ -80,9 +80,13 @@ local cached = { state = nil, bearing = 0 }
 function M.bearing(env)
 	local api = env.api
 	local st = api and api.game and api.game.state and api.game.state()
-	if st ~= nil and cached.state == st then return cached.bearing end
+	local now = os and os.clock and os.clock() or 0
+	if st == nil or cached.state ~= st then cached.state, cached.since, cached.settled = st, now, false
+	elseif cached.settled then return cached.bearing end
+	-- The first frames of a mission hold another environment's sun: read again until it has settled.
+	cached.settled = now - cached.since > 3
 	local ok, sun = pcall(api.world.planet_shading, "sun_direction")
-	cached.state, cached.bearing = st, ship.bearing(ok and sun or nil)
+	cached.bearing = ship.bearing(ok and sun or nil)
 	return cached.bearing
 end
 

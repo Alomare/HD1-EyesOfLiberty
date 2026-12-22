@@ -24,6 +24,8 @@
 -- a second late): "<count>|<kind>|<x>|<y>|<z>|<icon>|<words>". Each machine with the mod plays the
 -- chat's sound (TextChat.play_chat_sound, "ui_radio_chat") as a ping comes up, its own or a teammate's;
 -- players without the mod hear and see nothing.
+local slot = obsidian.module("src/slot")
+local obsidian, g = slot.obsidian, slot.g
 local frustum = obsidian.module("src/frustum")
 local edge = obsidian.module("src/edge")
 local compass = obsidian.module("src/compass")
@@ -73,8 +75,6 @@ M.COLORS = {
 M.LIFTS = { support = "SUPPORT_LINE", ammo = "SUPPORT_LINE" }
 
 local floor, sqrt, max, min = math.floor, math.sqrt, math.max, math.min
-local function g(name) return rawget(_G, name) end
-
 -- Pure parts ----------------------------------------------------------------------------------------
 
 -- A stratagem name without its code: "MG-94 Machine Gun" is "Machine Gun". Words with a digit at the
@@ -353,7 +353,7 @@ function M.start(env)
 	local markers = {}      -- by peer ("me" for this machine): { kind, pos, unit, icon, words, age }
 	local seen = {}         -- peer -> the last count read
 	local primed = false    -- the first look of a mission only notes what was already there
-	local count, burst = 0, {}
+	local burst = {}
 	local poll = 0
 	local clock = os and os.clock or function() return 0 end
 
@@ -385,12 +385,23 @@ function M.start(env)
 		local words = M.message(t.kind, t.name, metres)
 		markers.me = { kind = t.kind, pos = t.pos, unit = t.kind == "enemy" and t.unit or nil, icon = t.icon, words = words,
 			name = t.name, age = 0 }
-		count = count + 1
+		-- Numbered across the players of this computer, who share one line to the lobby.
+		slot.shared.pings = slot.shared.pings + 1
+		local count = slot.shared.pings
 		M.sound(api, t.kind)
+		for k, hear in pairs(slot.shared.ping_to) do
+			if k ~= slot.k then hear("player" .. slot.k, markers.me) end
+		end
 		if api.lobby and api.lobby.share then pcall(api.lobby.share, M.SHARE, M.encode(count, t.kind, t.pos, t.icon, words)) end
 		return t.kind
 	end
 	M.fire = fire
+
+	-- A ping of another player of this computer.
+	slot.shared.ping_to[slot.k] = function(from, m)
+		if not slot.on then return end
+		markers[from] = { kind = m.kind, pos = m.pos, unit = m.unit, icon = m.icon, words = m.words, name = m.name, age = 0 }
+	end
 	obsidian.keybind("ping", fire, env.KEY_VIEW or env.VIEW)
 
 	-- Teammates' pings, from what they share.
@@ -478,7 +489,7 @@ function M.start(env)
 		local w, h, x0, y0 = cm.viewport:window()
 		if not (w and h and w > 0 and h > 0) then return end
 		x0, y0 = x0 or 0, y0 or 0
-		local s = min(w / compass.W, h / compass.H)
+		local s = compass.scale(w, h)
 		local cam = frustum.camera_from(view.position, view.forward, math.rad(view.fov or 70))
 		local cross = env.state.centre or env.state.ping_centre
 		local me = api.game.my_unit()
@@ -523,7 +534,8 @@ function M.start(env)
 				local cx, cy = x0 + tx, y0 + ty
 				if icon_size then
 					local sample = m.kind == "sample"
-					icons[#icons + 1] = { icon = sample and M.SAMPLE_TEXTURE or compass.PING_ICON, x = cx, y = cy, size = icon_size,
+					icons[#icons + 1] = { icon = sample and M.SAMPLE_TEXTURE or compass.PING_ICON, x = tx, y = ty, size = icon_size, -- on the HUD's gui, from the corner of the view
+						
 						alpha = floor(255 * la), color = not sample and m.light or nil,
 						edge = sample and max(1, M.SAMPLE_EDGE * s) or max(1, compass.PING_EDGE * s),
 						edge_alpha = sample and floor(255 * la * M.SAMPLE_EDGE) or nil }

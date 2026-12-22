@@ -9,13 +9,21 @@ local passed, failed = 0, 0
 package.loaded.ffi = { os = "Tests" }
 
 function fresh_obsidian()
-	local loaded = {}
+	-- Kept where the loader's require keeps them, so src/slot.lua can load copies.
+	local prefix = "obsidian/mods/alomare.eyesofliberty/"
+	for key in pairs(package.loaded) do
+		if key:sub(1, #prefix) == prefix then package.loaded[key] = nil end
+	end
 	LOGS, OPTIONS, STORED, HOOKS, FRAMES, KEYS = {}, {}, {}, {}, {}, {}
 	obsidian = {
 		capabilities = { parts = true },
 		module = function(name)
-			if loaded[name] == nil then loaded[name] = dofile(name .. ".lua") end
-			return loaded[name]
+			local key = prefix .. name
+			if package.loaded[key] == nil then
+				local m = dofile(name .. ".lua")
+				package.loaded[key] = m == nil and true or m
+			end
+			return package.loaded[key]
 		end,
 		import = function() return nil end,
 		log = function(...) LOGS[#LOGS + 1] = table.concat({ ... }, " ") end,

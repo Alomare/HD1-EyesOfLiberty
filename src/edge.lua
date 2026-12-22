@@ -10,6 +10,8 @@
 --                    while it counts down
 -- Beacons carry "icon_arrow_01", the HUD's scroll arrow, on the side toward the edge.
 -- Only what is out of view gets a marker: on screen the game shows its own.
+local slot = obsidian.module("src/slot")
+local obsidian, g = slot.obsidian, slot.g
 local frustum = obsidian.module("src/frustum")
 
 local M = {}
@@ -29,8 +31,6 @@ M.CLOCKWISE = true
 M.PAUSE = 300         -- frames without markers after an error
 
 local sqrt, atan2, pi, min = math.sqrt, math.atan2, math.pi, math.min
-
-local function g(name) return rawget(_G, name) end
 
 -- Pure parts ----------------------------------------------------------------------------------------
 
@@ -149,7 +149,7 @@ function M.start(env)
 	env.config.on_change("edge_markers", function(v) on = v ~= false end)
 	local warned, wait = false, 0
 	obsidian.hook("Hud", "draw_plugins", function(original, self, ...)
-		local r = { original(self, ...) }
+		original(self, ...)
 		if on and env.state.active and not env.state.watching and wait == 0 then
 			local api = env.api
 			if api and api.game and api.game.in_mission and api.game.in_mission() then
@@ -166,7 +166,6 @@ function M.start(env)
 		elseif wait > 0 then
 			wait = wait - 1
 		end
-		return unpack(r)
 	end, env.VIEW)
 end
 

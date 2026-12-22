@@ -9,6 +9,8 @@
 --     toward the middle: at full strength as the alarm sounds, down to REST of it over SETTLE seconds.
 -- It fades in over FADE_IN seconds when the alarm starts and out over FADE_OUT when it ends.
 -- The overlay is the Alarm effect option; off, the game's own overlay shows as before.
+local slot = obsidian.module("src/slot")
+local obsidian, g = slot.obsidian, slot.g
 local art = obsidian.module("src/art")
 
 local M = {}
@@ -139,8 +141,9 @@ function M.start(env)
 		return compass.shown(api)
 	end
 
+	local quad = { 0, 0, 0, 0, 0, 0, 0, 0 }
 	local function draw(api, dt)
-		local cm = rawget(_G, "CameraManager")
+		local cm = g("CameraManager")
 		if not (cm and cm.viewport) then return end
 		local w, h, x0, y0 = cm.viewport:window()
 		if not (w and h and w > 0 and h > 0) then return end
@@ -166,14 +169,28 @@ function M.start(env)
 		kit:layer(M.LAYER)
 		for side = 0, 1 do
 			local bx = side == 0 and x0 or x0 + w - band
-			local list = M.stripes(bx, y0, band, h, M.PERIOD * s, M.WIDTH * s, side == 0 and offset or -offset)
+			local period, width = M.PERIOD * s, M.WIDTH * s
+			local first = ((side == 0 and offset or -offset) % period) - period - h
 			for i = 1, n do
 				color[4] = math.floor(strength * M.slice_alpha(i, n) + 0.5)
 				if color[4] > 0 then
 					local sx0 = side == 0 and bx + (i - 1) * piece or bx + band - i * piece
-					for _, poly in ipairs(list) do
-						local c = M.clip(poly, sx0, y0, sx0 + piece, y0 + h)
-						if #c >= 6 then kit:poly(c, color) end
+					local sx1 = sx0 + piece
+					-- A 45 degree stripe inside a slice is a parallelogram; only the ones across the top or the
+					-- bottom of the view need clipping, which makes tables.
+					for at = first, band + period, period do
+						local a = sx0 - bx - at
+						local b = a + piece
+						if b > 0 and a - width < h then
+							quad[1], quad[2], quad[3], quad[4] = sx0, y0 + a - width, sx1, y0 + b - width
+							quad[5], quad[6], quad[7], quad[8] = sx1, y0 + b, sx0, y0 + a
+							if a - width >= 0 and b <= h then
+								kit:poly(quad, color)
+							else
+								local c = M.clip(quad, sx0, y0, sx1, y0 + h)
+								if #c >= 6 then kit:poly(c, color) end
+							end
+						end
 					end
 				end
 			end
@@ -185,7 +202,7 @@ function M.start(env)
 		local dt = rawget(_G, "ENGINE_DT")
 		dt = type(dt) == "number" and dt > 0 and math.min(dt, 0.1) or 1 / 60
 		local active = on and env.state.active and not env.state.watching
-		local cm = rawget(_G, "CameraManager")
+		local cm = g("CameraManager")
 		local live = type(cm) == "table" and type(cm.camera_particles) == "table" and cm.camera_particles or nil
 		local up = active and M.up(camera.particles, live)
 		if up and not M.was_up then M.since = 0 end

@@ -5,11 +5,12 @@
 -- Sprites: "eol_aim", "eol_idle" and "eol_step1" to "eol_step5" (the game's aiming cursors),
 -- "eol_ring" (a white ring), "eol_hurt" (the edges of the screen) and "eol_hit" (a hit direction bar). Each is drawn whole, tinted by
 -- the colour of the draw.
+local slot = obsidian.module("src/slot")
+local obsidian, g = slot.obsidian, slot.g
 local M = {}
 
+M.x, M.y = 0, 0         -- the corner of the view in the window, as M.gui found it last
 M.MATERIAL = "eyesofliberty/hud"
-
-local function g(name) return rawget(_G, name) end
 
 -- The gui is kept for one mission only. Kept by world alone (0.12.0), the gui of the level before came
 -- back in a later level after the engine had freed it with its world, and drawing on it ended the game
@@ -40,8 +41,16 @@ function M.gui()
 	if state == nil then M.forget() return nil end
 	local cm = g("CameraManager")
 	if type(cm) ~= "table" or not cm.viewport then return nil end
-	local ok, world = pcall(function() return cm.viewport:get_world_proxy():get_world() end)
-	if not ok or world == nil then return nil end
+	-- In split screen the overlay world of the player's HUD, so the art shows in that view only. A screen
+	-- gui counts from the corner of the viewport it shows in, and the callers from the window's.
+	local world = slot.world
+	if world == nil then
+		local ok, level = pcall(function() return cm.viewport:get_world_proxy():get_world() end)
+		if not ok or level == nil then return nil end
+		world = level
+	end
+	local sized, _, _, x0, y0 = pcall(cm.viewport.window, cm.viewport)
+	M.x, M.y = sized and x0 or 0, sized and y0 or 0
 	if held.gui and held.state == state and held.world == world then return held.gui end
 	local made, gui = pcall(g("World").create_screen_gui, world, "immediate", "material", M.MATERIAL)
 	if not made or gui == nil then return nil end
@@ -60,7 +69,7 @@ end
 -- h, at layer z, tinted (a, r, g, b).
 function M.draw(gui, sprite, x, y, w, h, z, a, r, gc, b)
 	local V2, V3, C = g("Vector2"), g("Vector3"), g("Color")
-	g("Gui").bitmap_uv(gui, sprite, V2(0, 0), V2(1, 1), V3(x, y, z or 0), V2(w, h), C(a, r, gc, b))
+	g("Gui").bitmap_uv(gui, sprite, V2(0, 0), V2(1, 1), V3(x - M.x, y - M.y, z or 0), V2(w, h), C(a, r, gc, b))
 end
 
 return M

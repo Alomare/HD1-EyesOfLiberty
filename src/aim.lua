@@ -22,6 +22,8 @@
 -- On foot, shots leave along the way the weapon faces (src/ergo.lua): its heading, and a pitch that
 -- swings to the crosshair point while aiming or firing. The crosshair is drawn where that way meets
 -- something, so it shows where shots go while the weapon swings in.
+local slot = obsidian.module("src/slot")
+local obsidian, g = slot.obsidian, slot.g
 local rig = obsidian.module("src/rig")
 local ergo = obsidian.module("src/ergo")
 local frustum = obsidian.module("src/frustum")
@@ -29,8 +31,6 @@ local scoped = obsidian.module("src/scoped")
 local shake = obsidian.module("src/shake")
 
 local M = {}
-
-local function g(name) return rawget(_G, name) end
 
 M.RANGE = 300 -- metres the crosshair ray reaches
 M.ORIGIN = { x = 0, y = 0, z = 1.5 } -- where shots start over the root until a weapon reports it

@@ -733,6 +733,8 @@ return {
 
 	{ "on the ship the HUD is drawn after the camera update", function()
 		local e, env = started()
+		-- The game's script defines Hud after an early one: the hook waits for it.
+		for i = 1, #HOOKS do if HOOKS[i].require == "lua/hud/hud" then HOOKS[i].fn() end end
 		local masters = E.player(e, "me")
 		CameraManager.state = "follow_menu"
 		frame(e, env, masters)

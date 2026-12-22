@@ -12,6 +12,8 @@
 -- Obsidian API), the living ones within range, and the bearing of each from the way the camera faces
 -- over the ground. No rays and no tables a frame. Hidden while the game is paused (Helldivers Arcade's
 -- upgrade screen stops time), on other screens, with the map open and during a screenshot.
+local slot = obsidian.module("src/slot")
+local obsidian, g = slot.obsidian, slot.g
 local M = {}
 
 M.RING = 0.11        -- ring radius, as a share of the screen height
@@ -146,8 +148,6 @@ function M.wanted(state)
 end
 
 -- The game -----------------------------------------------------------------------------------------
-
-local function g(name) return rawget(_G, name) end
 
 function M.start(env)
 	local ui = obsidian.ui

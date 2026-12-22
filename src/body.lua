@@ -18,9 +18,9 @@
 -- hidden while another weapon is in hand. Stowed on the back it sits between the camera and the view
 -- (the Dum-Dum's tube). This player's Helldiver on foot, on this screen only; the meshes go back as
 -- they were when it is wielded, the option goes off or third person ends.
+local slot = obsidian.module("src/slot")
+local obsidian, g = slot.obsidian, slot.g
 local M = {}
-
-local function g(name) return rawget(_G, name) end
 
 M.PARTS = { "body_unit", "helmet_unit", "cape_unit", "heavy_armor_unit", "all_terrain_boots_unit" }
 M.LIFT_FROM = 1.2     -- metres of hips over the root that count as standing; above that the parts rise
@@ -220,7 +220,8 @@ function M.start(env)
 		end
 		if target then pcall(stow, target) elseif stowed then unstow() end
 		local api = env.api
-		lift_all(api)
+		-- Every Helldiver's parts, so one player of this computer sees to them.
+		if slot.k == 1 then lift_all(api) end
 		local avatar = view.avatar
 		local want = false
 		if avatar and not view.vehicle and not view.watching and not state.dropping then

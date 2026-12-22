@@ -318,7 +318,9 @@ return {
 		eq(queued[2], 100, "inside the range")
 		eq(queued[3], 52, "past the span: a fifth of the 60 that got through the armor")
 		eq(type(EntityAux.queue_command_interface), "function", "the command function is put back")
-		st.weapon_info.effect_hit = "fx/laser_hit"
+		local laser = { effect_hit = "fx/laser_hit" }
+		for k, v in pairs(st.weapon_info) do laser[k] = laser[k] or v end
+		st.weapon_info = laser
 		callback(100)
 		eq(queued[4], 100, "laser bolts keep their damage")
 		-- A weapon whose settings name no range (the exosuit's guns): the game gives it 20 m.

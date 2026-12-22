@@ -20,6 +20,8 @@
 -- Map markers: each player's marker on the map (the "map_ping" field of the player's game object, in
 -- the map's own coordinates, { -1000, -1000 } for none) shows at its bearing for as long as it is on
 -- the map, with the map's marker icon in the player's colour made lighter, outlined in black.
+local slot = obsidian.module("src/slot")
+local obsidian, g = slot.obsidian, slot.g
 local radar = obsidian.module("src/radar")
 
 local M = {}
@@ -337,7 +339,18 @@ function M.draw_icons(hud)
 	if not ok then error(err, 0) end
 end
 
-local function g(name) return rawget(_G, name) end
+M.WIDEST = 0.94         -- the most of a view the strip takes across
+
+-- How many pixels a unit of the 1920 by 1080 layout is, and how far the layout stands from the top edge.
+-- In split screen both come from the whole window, so the compass is as large and as sharp as alone.
+function M.scale(w, h)
+	if slot.on then
+		local W, H = g("Application").resolution()
+		if type(W) == "number" and type(H) == "number" and W > 0 and H > 0 then w, h = W, H end
+	end
+	local s = math.min(w / M.W, h / M.H)
+	return s, (h - M.H * s) / 2
+end
 
 -- Whether the HUD shows: not paused, no menu over it, the map shut, no photo being taken. The pings
 -- (src/ping.lua) ask the same.
@@ -371,16 +384,20 @@ function M.start(env)
 		local view = env.view
 		local cm = g("CameraManager")
 		if not (view and view.forward and cm and cm.viewport) then return end
-		local w, h = cm.viewport:window()
+		-- The HUD's gui counts from the corner of the view, the canvas from the window's (x0, y0).
+		local w, h, x0, y0 = cm.viewport:window()
 		if not (w and h and w > 0 and h > 0) then return end
-		local s = math.min(w / M.W, h / M.H)
-		local ox, oy = (w - M.W * s) / 2, (h - M.H * s) / 2
+		x0, y0 = x0 or 0, y0 or 0
+		local s, room = M.scale(w, h)
 		local B = M.BOX
 		local config = env.config
 		local box_w, span = M.size(config.get("compass_width"))
+		-- A view too narrow for the strip shows less of it, at the same size.
+		local most = w * M.WIDEST / s
+		if box_w > most then box_w, span = most, span * most / box_w end
 		local opacity = tonumber(config.get("compass_opacity")) or M.OPACITY
 		local bw, bh = box_w * s, B.h * s
-		local x, y = ox + (M.W - box_w) / 2 * s, oy + (M.H - B.top - B.h) * s
+		local x, y = (w - bw) / 2, h - room - (B.top + B.h) * s
 		M.panel = { x = x, y = y, w = bw, h = bh, s = s, opacity = opacity }
 		local tx, tw = x + B.inset * s, bw - 2 * B.inset * s
 		local mid, cy = tx + tw / 2, y + bh / 2
@@ -448,10 +465,11 @@ function M.start(env)
 		if out_left then sides[#sides + 1] = -1 end
 		if out_right then sides[#sides + 1] = 1 end
 		for _, side in ipairs(sides) do
-			local ax = side < 0 and x - M.ARROW_GAP * s or x + bw + M.ARROW_GAP * s
+			local ax = x0 + (side < 0 and x - M.ARROW_GAP * s or x + bw + M.ARROW_GAP * s)
+			local ay = y0 + cy
 			local tip, back = ax + side * ts, ax
-			local big = { tip + side * te * 1.6, cy, back - side * te, cy + ts * 0.8 + te * 1.6, back - side * te, cy - ts * 0.8 - te * 1.6 }
-			local small = { tip, cy, back, cy + ts * 0.8, back, cy - ts * 0.8 }
+			local big = { tip + side * te * 1.6, ay, back - side * te, ay + ts * 0.8 + te * 1.6, back - side * te, ay - ts * 0.8 - te * 1.6 }
+			local small = { tip, ay, back, ay + ts * 0.8, back, ay - ts * 0.8 }
 			kit:poly(big, "#000000ff")
 			kit:poly(small, M.WHITE)
 		end
@@ -460,21 +478,21 @@ function M.start(env)
 		if config.get("compass_angle") == false then return end
 		kit:layer(M.LAYER + 4)
 		local mw, mh, ow = math.max(1, floor(M.MARK_W * s + 0.5)), math.max(1, floor(M.MARK_H * s + 0.5)), math.max(1, floor(M.MARK_EDGE * s + 0.5))
-		local my = y + bh + ow + math.max(1, floor(M.MARK_GAP * s + 0.5))
-		kit:rect(mid - mw / 2 - ow, my - ow, mw + 2 * ow, mh + 2 * ow, "#000000ff")
-		kit:rect(mid - mw / 2, my, mw, mh, M.WHITE)
+		local mx = x0 + mid
+		local my = y0 + y + bh + ow + math.max(1, floor(M.MARK_GAP * s + 0.5))
+		kit:rect(mx - mw / 2 - ow, my - ow, mw + 2 * ow, mh + 2 * ow, "#000000ff")
+		kit:rect(mx - mw / 2, my, mw, mh, M.WHITE)
 		-- The heading under the strip.
 		local hs = M.HEADING_SIZE * s
 		local d = math.max(1, floor(hs / 20))
-		kit:text(M.heading_text(heading), mid + d, y - 6 * s - hs * 0.8 - d, { font = "body", size = hs, align = "center", color = "#000000c0" })
-		kit:text(M.heading_text(heading), mid, y - 6 * s - hs * 0.8, { font = "body", size = hs, align = "center", color = M.WHITE })
+		kit:text(M.heading_text(heading), mx + d, y0 + y - 6 * s - hs * 0.8 - d, { font = "body", size = hs, align = "center", color = "#000000c0" })
+		kit:text(M.heading_text(heading), mx, y0 + y - 6 * s - hs * 0.8, { font = "body", size = hs, align = "center", color = M.WHITE })
 	end
 
 	obsidian.hook("Hud", "draw_plugins", function(original, self, ...)
 		M.hud = self
-		local r = { original(self, ...) }
+		original(self, ...)
 		if M.icons or M.world_icons then pcall(M.draw_icons, self) end
-		return unpack(r)
 	end, env.VIEW)
 
 	local warned, wait = false, 0

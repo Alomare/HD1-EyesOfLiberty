@@ -16,6 +16,8 @@
 -- in the Hellpod, not sitting in a Hellpod on the Super Destroyer (a seat with the drop_pod component,
 -- gameobjects/gameobject_hellpod_menu), not putting in a stratagem, the map shut and the death cam off. Down and carrying,
 -- the Helldiver still shoots, and the crosshair stays. The export hands the same flag to the other mod, so its crosshair hides at the same moments.
+local slot = obsidian.module("src/slot")
+local obsidian, g = slot.obsidian, slot.g
 local art = obsidian.module("src/art")
 
 local M = {}
@@ -27,8 +29,6 @@ M.STEPS = 5
 M.STEP_TIME = 0.035
 M.SIZE = 32
 M.LAYER = 100         -- the art gui, over the throw ring (97) and the hurt edges (60)
-
-local function g(name) return rawget(_G, name) end
 
 -- The game option that keeps the crosshair up between shots.
 function M.always_on()
@@ -186,21 +186,24 @@ function M.draw(gui, env, sprite)
 end
 
 function M.start(env)
-	local failed = false
+	local warned, wait = false, 0
 	env.state.armed = nil
 	table.insert(env.on_pose, function(view, cm, dt)
 		env.state.armed = M.armed(env, view)
 		env.state.seat_armed = M.seat_armed(view)
 		-- After src/aim.lua placed the crosshair for this pose: drawn in the same frame as the view.
-		if failed then return end
+		if wait > 0 then wait = wait - 1 return end
 		local ok, err = pcall(function()
 			local sprite = M.advance(M.steps, M.look(env, M.always_on()), dt)
 			local gui = sprite and art.gui()
 			if gui then M.draw(gui, env, sprite) end
 		end)
 		if not ok then
-			failed = true
-			env.log("Eyes of Liberty: crosshair stopped: " .. tostring(err))
+			wait = 300
+			if not warned then
+				warned = true
+				env.log("Eyes of Liberty: crosshair: " .. tostring(err))
+			end
 		end
 	end)
 	table.insert(env.on_release, function()

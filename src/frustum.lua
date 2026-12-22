@@ -10,6 +10,8 @@
 --
 -- The answer comes from the game's own two functions, which ask the viewport: while one of them runs,
 -- ViewportProxy.world_to_viewport and ViewportProxy.screen_to_world answer for the top-down pose.
+local slot = obsidian.module("src/slot")
+local obsidian, g = slot.obsidian, slot.g
 local rig = obsidian.module("src/rig")
 local scoped = obsidian.module("src/scoped")
 
@@ -17,8 +19,6 @@ local M = {}
 
 M.NAME_HEIGHT = 2.3   -- metres above the feet where a name card goes in the shoulder view
 M.OFF = -100000       -- a screen place far outside any window, for points behind the camera
-
-local function g(name) return rawget(_G, name) end
 
 -- A camera in plain numbers: position, forward, right and up unit vectors, fov (vertical, radians).
 -- The top-down camera never rolls, so right and up follow from forward.
@@ -74,7 +74,7 @@ end
 M.PAST = 1.1          -- how far past the screen edge a point behind is put, as a share of the way there
 
 -- Whether the HUD's markers are being drawn now (set by M.install), so a rule of the game is not.
-M.drawing = function() return false end
+M.drawing = function() return slot.shared.drawing == true end
 
 -- The top-down pose the game's CameraManager keeps, as a camera.
 function M.top_down(cm)
@@ -182,9 +182,9 @@ function M.install(env)
 	obsidian.hook("CameraManager", "is_position_inside_frustum", rules, env.VIEW)
 	obsidian.hook("CameraManager", "get_closest_position_outside_frustum", rules, env.VIEW)
 
-	local function draw_on() drawing = true end
-	local function draw_off() drawing = false end
-	M.drawing = function() return drawing end
+	-- shared.drawing: any player's HUD of this computer (src/session.lua asks).
+	local function draw_on() drawing, slot.shared.drawing = true, true end
+	local function draw_off() drawing, slot.shared.drawing = false, false end
 	obsidian.hook("Hud", "draw_plugins", function(original, ...)
 		return scoped.around(draw_on, draw_off, original, ...)
 	end, env.VIEW)
@@ -192,6 +192,18 @@ function M.install(env)
 	local function ours(viewport)
 		local cm = g("CameraManager")
 		return asking > 0 and type(cm) == "table" and cm.viewport == viewport and cm.position and cm.rotation, cm
+	end
+
+	-- The size the game's rules measure the shared screen by: the viewport, but the whole window in split
+	-- screen (src/split.lua keeps CameraManager.screen_resolution the same), so enemies come as near as
+	-- with one view.
+	local function screen_of(viewport)
+		local w, h, x0, y0 = viewport:window()
+		if slot.on then
+			w, h = g("Application").resolution()
+			x0, y0 = 0, 0
+		end
+		return w, h, x0, y0
 	end
 
 	-- Player name cards: Hud.pre_update_and_draw_hud projects the feet of each player once and draws the
@@ -249,7 +261,7 @@ function M.install(env)
 			if asking > 0 then return original(self, p, ...) end
 			return seen(self, original(self, p, ...), p)
 		end
-		local w, h = self:window()
+		local w, h = screen_of(self)
 		local sx, depth, sy = M.project(top_down(cm), { x = p.x, y = p.y, z = p.z }, w, h)
 		return g("Vector3")(sx, depth, sy)
 	end, env.VIEW)
@@ -257,7 +269,7 @@ function M.install(env)
 	obsidian.hook("ViewportProxy", "screen_to_world", function(original, self, a, b, c, ...)
 		local yes, cm = ours(self)
 		if not yes or (b == nil and c == nil) then return original(self, a, b, c, ...) end
-		local w, h, x0, y0 = self:window()
+		local w, h, x0, y0 = screen_of(self)
 		local p = M.unproject(top_down(cm), a - (x0 or 0), b - (y0 or 0), c, w, h)
 		return g("Vector3")(p.x, p.y, p.z)
 	end, env.VIEW)
@@ -273,7 +285,10 @@ function M.install(env)
 			return nil
 		end
 		local v = original(self, p, ...)
-		if state.active and asking == 0 and v and type(v.z) == "number" and v.z <= 0 then
+		if state.active and asking == 0 and v and type(v.z) == "number" and v.z <= 0 and type(self) == "table" then
+			-- The view of another player of this computer has another camera.
+			local cm = g("CameraManager")
+			if type(cm) == "table" and cm.viewport ~= self.viewport then return v end
 			local view = env.view
 			if p and view and view.position and view.forward and type(self) == "table" and self.viewport then
 				local ok, x, y = pcall(function()
