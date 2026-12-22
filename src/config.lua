@@ -192,6 +192,9 @@ local ROWS = {
 	{ kind = "toggle", id = "sky_ship", group = "picture",
 		label = { en = "Ship in the sky" },
 		info = { en = "The Super Destroyer hangs in the sky during a mission." } },
+	{ kind = "toggle", id = "eagle_flybys", group = "picture",
+		label = { en = "Eagle-1 Flybys" },
+		info = { en = "Shows aircraft during Eagle air support attacks." } },
 }
 
 M.ROWS = ROWS
