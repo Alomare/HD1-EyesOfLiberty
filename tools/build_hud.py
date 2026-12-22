@@ -34,7 +34,7 @@ RES = ROOT / "res"
 BASE = "eyesofliberty/hud"
 MATERIAL_VERSION = 10
 TEMPLATE, DIFFUSE_MAP, VARIABLE = 0xba25de35, 0x3aa8b87e, 0x46f80ade
-MINEDIVER = Path(os.environ.get("MINEDIVER", ROOT.parent.parent.parent / "ProjectMinediver" / "Minediver" / "target" / "debug" / "minediver-cli.exe"))
+MINEDIVER = Path(os.environ.get("MINEDIVER", ROOT.parents[3] / "ProjectMinediver" / "Minediver" / "target" / "debug" / "minediver-cli.exe"))
 
 
 def murmur64(data, seed=0):
