@@ -4,7 +4,7 @@ A third person camera for HELLDIVERS (2015), for the [Obsidian](https://github.c
 
 The camera follows the Helldiver over the shoulder on foot, in vehicles and on the ship. Shots go where the weapon points, and the weapon swings onto the crosshair while aiming or firing. Until then, the crosshair shows where the weapon points. Grenades and stratagems go where the crosshair points.
 
-The view reaches farther, and the sky over the level is filled in. On screen:
+The view reaches farther, and the sky over the level is filled in. The Super Destroyer hangs in the sky, and Eagle-1, made by [carloscavalo](https://github.com/carloscavalo), flies over airstrikes, napalm strikes, strafing runs and dive bombs. On screen:
 
 - A ring around the crosshair warns of nearby enemies.
 - A bar shows where hits come from, and the screen edges flash red when the Helldiver is hurt.

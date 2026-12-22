@@ -4,6 +4,7 @@ New, changed, fixed or removed features, one line each, brief and direct. The se
 
 ## Next
 
+- New: In third person, Eagle-1 flies over airstrikes, napalm strikes, strafing runs and dive bombs. The Eagle-1 flybys option switches this off. Made by carloscavalo.
 - Changed: On gamepads, a tap of the left stick while aiming swaps the camera shoulder, and that click does not sprint. Before, a tap of the right stick swapped it, also when melee was bound there.
 - New: The options, keys and session features in Obsidian now read in Brazilian Portuguese, Simplified Chinese, French, Spanish and Russian, following the language of Obsidian. Before, they were in English only.
 

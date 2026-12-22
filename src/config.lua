@@ -193,8 +193,8 @@ local ROWS = {
 		label = { en = "Ship in the sky" },
 		info = { en = "The Super Destroyer hangs in the sky during a mission." } },
 	{ kind = "toggle", id = "eagle_flybys", group = "picture",
-		label = { en = "Eagle-1 Flybys" },
-		info = { en = "Shows aircraft during Eagle air support attacks." } },
+		label = { en = "Eagle-1 flybys" },
+		info = { en = "Eagle-1 flies over airstrikes, napalm strikes, strafing runs and dive bombs." } },
 }
 
 M.ROWS = ROWS
