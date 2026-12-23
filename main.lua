@@ -105,7 +105,8 @@ local split = obsidian.module("src/split")
 -- there fades with it. armed (since 0.14.0): false while the Helldiver can't shoot (dead, in the
 -- Hellpod, putting in a stratagem, on the map, the death cam); a crosshair drawn there
 -- hides then. In a vehicle (since 1.1.0): the driver of a vehicle with no gun at the seat never
--- reports aiming or firing, and a seat with a gun reports armed only while firing. Since 1.2.4 also
+-- reports aiming or firing, and a seat with a gun always reports aiming (since 1.3.0; before, it was armed
+-- only while firing). Since 1.2.4 also
 -- not armed while the game is paused or a menu covers the HUD: Custom Crosshair drew over the pause
 -- menu, as the game's menu cursor it waits for never shows in third person.
 -- nil while the top-down camera is on.
@@ -118,7 +119,7 @@ local function spot_of(state, covered, api)
 	end
 	if state.vehicle then
 		if state.seat_armed == false then aiming, firing = false, false
-		else armed = armed and state.firing and true or false end
+		else aiming = true end
 	end
 	return { x = state.crosshair.x, y = state.crosshair.y, aiming = aiming, firing = firing,
 		vehicle = state.vehicle, fade = state.sprint_fade or 1, armed = armed }

@@ -261,6 +261,14 @@ function M.gun_dir(origin, point, forward)
 	return { x = fx / fl, y = fy / fl, z = 0 }
 end
 
+-- The two tracks of a tank, left and right from -1 to 1, for one stick (x right, y up): up and down drives,
+-- left and right turns, on the spot with nothing else held. Driving back, the tail goes where the stick
+-- points, as the game steers its cars.
+function M.tracks(x, y)
+	local turn = x * clamp(1 + 8 * math.min(0, y + 0.3), -1, 1)
+	return clamp(y + turn, -1, 1), clamp(y - turn, -1, 1)
+end
+
 -- How far along the camera's line the crosshair ray starts: past the pivot, so the Helldiver's own body
 -- is never what the crosshair hits.
 function M.ray_start(camera, forward, pivot)

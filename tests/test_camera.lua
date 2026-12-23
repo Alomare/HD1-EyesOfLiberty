@@ -707,6 +707,11 @@ return {
 		local seen = nil
 		E.hook("VehicleComponent", "update_masters")(function() seen = CameraManager.follow_spin end, {}, { mech = {} })
 		near(seen, math.rad(obsidian.module("src/camera").view.yaw), "vehicle steering follows the view")
+		-- With somebody else at the wheel, their view steers, not this one.
+		e.units.mech.seat = { seated_units = { "friend", "me" } }
+		CameraManager.follow_spin = 9
+		E.hook("VehicleComponent", "update_masters")(function() seen = CameraManager.follow_spin end, {}, { mech = {} })
+		eq(seen, 9, "a gunner doesn't steer")
 		E.remove()
 	end },
 

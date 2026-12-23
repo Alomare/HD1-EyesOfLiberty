@@ -212,8 +212,10 @@ function M.read_input(self, unit, ctx, shared, dt)
 	-- with it (controller_settings.lua: left_trigger is "throw"), so while it aims, the reload button
 	-- throws instead (M.pad_buttons). left_trigger and reload_button are the held values the game's pad
 	-- interface answers each frame.
+	-- In a vehicle the left trigger keeps its own work: the second gun, or the way back.
 	local pad_aim, pad_throw = nil, nil
-	if active and not kbm then
+	local riding = M.ride.kind ~= nil
+	if active and not kbm and not riding then
 		local lt = type(data.left_trigger) == "number" and data.left_trigger or 0
 		if lt > 0.1 then
 			aiming = true
@@ -232,12 +234,12 @@ function M.read_input(self, unit, ctx, shared, dt)
 		local held = type(data.sprint_button) == "number" and data.sprint_button > 0.5 or data.sprint_button == true
 		if held then
 			if M.stick_held == nil then
-				M.stick_aimed = pad_aim == true
+				M.stick_aimed = pad_aim == true or riding
 				M.calm_sprint = M.stick_aimed
 			end
 			M.stick_held = (M.stick_held or 0) + (dt or 0)
 		else
-			swap = look and pad_aim == true and M.stick_aimed == true and M.stick_held ~= nil and M.stick_held <= M.TAP or false
+			swap = look and (pad_aim == true or riding) and M.stick_aimed == true and M.stick_held ~= nil and M.stick_held <= M.TAP or false
 			M.stick_held = nil
 		end
 	end
@@ -1266,6 +1268,31 @@ function M.start(env)
 		return original(self, unit, component, command, data, ...)
 	end, env.VIEW)
 
+	-- The driver's sticks for a tank with a controller. The game drives the left track with the left stick and
+	-- the right track with the right one, which turns the view here, so the left stick drives both (rig.tracks).
+	-- The game reads each stick turned back by follow_spin, so the values go in turned by it. Answers the
+	-- output of the input component and what it held, or nil when this isn't such a tank.
+	local function drive_tank(view, spin)
+		if view.vehicle ~= "tank" then return nil end
+		local st = g("EntityAux").state_master(view.avatar, "input")
+		local out = st and st.output_table
+		if type(out) ~= "table" or type(out.movement) ~= "table" then return nil end
+		if st.pad_number == rawget(_G, "KEYBOARD_MOUSE_PAD_NUMBER") then return nil end
+		local move = rig.turn_flat({ x = out.movement.x or 0, y = out.movement.y or 0, z = 0 }, -spin)
+		local left, right = rig.tracks(move.x, move.y)
+		local movement, aim = out.movement, out.aim
+		out.movement = rig.turn_flat({ x = 0, y = left, z = 0 }, spin)
+		out.aim = rig.turn_flat({ x = 0, y = right, z = 0 }, spin)
+		return out, movement, aim
+	end
+
+	-- Whether this player drives the vehicle, not only rides in it: a gunner's view doesn't steer.
+	local function drives(view)
+		local seat = g("EntityAux").state(view.target, "seat")
+		local seated = type(seat) == "table" and seat.seated_units
+		return type(seated) ~= "table" or seated[1] == view.avatar
+	end
+
 	-- A tank's tracks and a vehicle's turn read the driver's movement back through follow_spin: the view's
 	-- yaw stands there while this player's vehicle updates. The other vehicles of this machine (a bot's,
 	-- another local player's) update on their own before it, as the game goes over them one by one.
@@ -1277,6 +1304,8 @@ function M.start(env)
 			and masters[view.target]) then
 			return original(self, masters, ...)
 		end
+		local known, mine = pcall(drives, view)
+		if known and not mine then return original(self, masters, ...) end
 		if next(masters, next(masters)) ~= nil then
 			local rest = {}
 			for unit, ctx in pairs(masters) do
@@ -1285,7 +1314,11 @@ function M.start(env)
 			original(self, rest, ...)
 			masters = { [view.target] = masters[view.target] }
 		end
-		return scoped.swap(cm, "follow_spin", rig.spin_of(M.view.yaw), original, self, masters, ...)
+		local spin = rig.spin_of(M.view.yaw)
+		local ok, out, movement, aim = pcall(drive_tank, view, spin)
+		if not (ok and out) then return scoped.swap(cm, "follow_spin", spin, original, self, masters, ...) end
+		return scoped.around(function() end, function() out.movement, out.aim = movement, aim end,
+			scoped.swap, cm, "follow_spin", spin, original, self, masters, ...)
 	end, env.VIEW)
 
 	-- While the game reads input under the shoulder camera, the aiming cursor stays hidden and in place.

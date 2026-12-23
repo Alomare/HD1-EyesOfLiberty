@@ -2,7 +2,7 @@
 
 New, changed, fixed or removed features, one line each, brief and direct. The section for a release becomes the release notes.
 
-## Next
+## 1.3.0
 
 - New: Split screen. In missions with 2 to 4 players on one computer in third person, each player gets a view, a HUD and menus. Before, the camera went back to top-down while a second local player was in.
 - New: Split screen options in Obsidian: a switch, the layouts for 2, 3 and 4 players, and the gap between views.
@@ -22,10 +22,11 @@ New, changed, fixed or removed features, one line each, brief and direct. The se
 - Changed: The outline of the compass is nearly black and a little see-through.
 - Changed: While carrying a suitcase in third person, the compass no longer shows the icon of that suitcase to the carrier.
 - Changed: In third person, patrols arrive with the spawn animation of their faction, such as digging out or dropping in, instead of appearing standing. The Keep patrols option switches this off.
-- Fixed: Candidate fix, not yet confirmed by players: in split screen, the game could crash after a player died.
-- Fixed: In split screen, the reload button beside the ammo bar was too small, and the ammo bar and enemy ring shrank too much.
 - New: In split screen, mods that draw a crosshair can draw one in every view.
-- Changed: In split screen, the camera sits farther back in the small views: both of two, the two smaller ones of three and all four. The large view of three keeps the distance of the options.
+- New: In split screen, the camera sits farther back in the small views: both of two, the two smaller ones of three and all four. The large view of three keeps the distance of the options.
+- Changed: In third person, the guns of a mech, a turret or a gunner seat follow the view all the time, and the crosshair always shows there. Before, both needed the fire or aim button held.
+- Changed: In third person with a controller, the left stick drives the tank: up and down for forward and back, left and right to turn. Before, each stick drove one track, and the right stick also turned the view.
+- Fixed: In third person with a controller, the left trigger did not fire the second gun of a mech or a tank, or reverse the APC.
 
 ## 1.2.4
 

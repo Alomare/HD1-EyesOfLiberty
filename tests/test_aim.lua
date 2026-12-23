@@ -68,6 +68,29 @@ return {
 		eq(r.ray_start({ x = 0, y = 0, z = 0 }, { x = 0, y = 1, z = 0 }, { x = 0, y = -5, z = 0 }), 0.5, "pivot behind")
 	end },
 
+	{ "one stick drives both tracks of a tank", function()
+		local r = obsidian.module("src/rig")
+		local function is(x, y, left, right, what)
+			local a, b = r.tracks(x, y)
+			near(a, left, what, 1e-9) near(b, right, what, 1e-9)
+		end
+		is(0, 1, 1, 1, "ahead") is(0, -1, -1, -1, "back") is(0, 0, 0, 0, "still")
+		is(1, 0, 1, -1, "right on the spot") is(-1, 0, -1, 1, "left on the spot")
+		is(0.5, 0.5, 1, 0, "ahead and right")
+		is(0.4, -0.6, -1, -0.2, "back with the tail to the right")
+	end },
+
+	{ "in a vehicle the left trigger is the second gun, not aim", function()
+		local e = E.install()
+		local cam = obsidian.module("src/camera")
+		local ctx = { state = { pad_number = 1, has_focus = true, input_data = { is_active = true, fire_button = 0, throw = 1, left_trigger = 1, reload_button = 0 } } }
+		cam.ride.kind = "exosuit"
+		local input = cam.read_input({ current_state = "game" }, "me", ctx, false, 0.016)
+		cam.ride.kind = nil
+		eq(input.pad_aim, nil) eq(input.throw, true) eq(input.aiming, false)
+		E.remove()
+	end },
+
 	{ "the aim input points at the crosshair while aiming, and a pad stick stops turning the body", function()
 		local aim = obsidian.module("src/aim")
 		local view = { pivot = { x = 0, y = 0, z = 1.5 }, target_position = { x = 0, y = 0, z = 0 } }
@@ -83,6 +106,11 @@ return {
 		local firing = { aim = { x = 0, y = 0, z = 0 } }
 		aim.steer(firing, { look = true, kbm = false, fire = true }, view, { x = 0, y = 10, z = 0 })
 		near(firing.aim.y, 1, "pad fires at the crosshair")
+		for _, kbm in ipairs({ true, false }) do
+			local gun = { aim = { x = 0, y = 0, z = 0 } }
+			aim.steer(gun, { look = true, kbm = kbm }, view, { x = 10, y = 0, z = 0 }, true)
+			near(gun.aim.x, 1, "a mech's guns follow the view with no trigger held")
+		end
 	end },
 
 	{ "a pad aims with the left trigger, and the reload button throws while it does", function()
@@ -424,7 +452,7 @@ return {
 		E.remove()
 	end },
 
-	{ "the game's crosshair shows while aiming or firing, in a gun seat while firing, or always by the game option", function()
+	{ "the game's crosshair shows while aiming or firing, in a gun seat always, or always by the game option", function()
 		local cross = obsidian.module("src/crosshair")
 		local busy = false
 		local env = { state = { active = true, crosshair = { x = 1, y = 1 } }, camera = { input = { look = true } },
@@ -436,9 +464,7 @@ return {
 		eq(cross.visible(env), true, "firing")
 		eq(cross.look(env, true), "aim", "firing: the aiming cursor")
 		env.state.firing, env.state.vehicle = false, true
-		eq(cross.visible(env), false, "in a gun seat between shots")
-		env.state.firing = true
-		eq(cross.visible(env), true, "in a gun seat, firing")
+		eq(cross.look(env), "aim", "in a gun seat between shots: the gun follows the view")
 		busy = true
 		eq(cross.visible(env), false, "picture")
 		busy = false

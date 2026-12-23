@@ -70,11 +70,11 @@ function M.seat_armed(view)
 end
 
 -- Which crosshair a vehicle seat shows: the driver of a vehicle with no gun at the seat never gets the
--- aiming one (only the idle one, when the game keeps the crosshair up); a seat with a gun shows the
--- aiming crosshair while firing and nothing else. Answers "aim", "idle" or nil.
-function M.vehicle_look(seat_armed, firing, always)
-	if not seat_armed then return always and "idle" or nil end
-	return firing and "aim" or nil
+-- aiming one (only the idle one, when the game keeps the crosshair up); a seat with a gun (a mech, a
+-- turret, a gunner) always shows it, as the gun follows the view. Answers "aim", "idle" or nil.
+function M.vehicle_look(seat_armed, always)
+	if seat_armed then return "aim" end
+	return always and "idle" or nil
 end
 
 -- Whether a seat is a Hellpod of the Super Destroyer, which the Helldiver climbs into to get ready.
@@ -113,7 +113,7 @@ function M.look(env, always)
 	local input = camera and camera.input
 	if input and not input.look then return nil end
 	local kind
-	if state.vehicle then kind = M.vehicle_look(state.seat_armed ~= false, state.firing, always)
+	if state.vehicle then kind = M.vehicle_look(state.seat_armed ~= false, always)
 	else kind = (state.aiming or state.firing) and "aim" or (always and "idle") or nil end
 	if not kind then return nil end
 	local api = env.api

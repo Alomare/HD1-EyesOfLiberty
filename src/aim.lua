@@ -91,13 +91,14 @@ end
 
 -- The character's aim input. The game sets it while the player aims, fires or throws; it now points
 -- at the crosshair point. A pad's right stick turns the view, so it no longer turns the Helldiver.
-function M.steer(data, input, view, point)
+-- gun: in a vehicle seat with a gun, which turns to the crosshair all the time, no trigger held.
+function M.steer(data, input, view, point, gun)
 	if type(data) ~= "table" or type(data.aim) ~= "table" then return false end
 	-- The map, a menu or the game's own input lock: the game's aim stands.
 	if not input.look then return false end
 	local a = data.aim
 	-- With a mouse the game asks for aim only while aiming, firing or throwing; a pad's aim is the stick.
-	local asked = input.aiming or input.fire or input.throw
+	local asked = gun or input.aiming or input.fire or input.throw
 	if input.kbm and ((a.x or 0) ~= 0 or (a.y or 0) ~= 0) then asked = true end
 	if asked and point then
 		local from = view.target_position or view.pivot
@@ -342,7 +343,7 @@ function M.start(env)
 		if component == "character" and command == "input" and live() and unit == camera.input.unit then
 			pcall(camera.pad_buttons, data, camera.input)
 			pcall(camera.hold_sprint, data, camera.input)
-			pcall(M.steer, data, camera.input, env.view, state.aim_point)
+			pcall(M.steer, data, camera.input, env.view, state.aim_point, state.vehicle and state.seat_armed ~= false)
 			pcall(M.gate_wheel, data, camera.input, env, camera)
 		end
 		return original(self, unit, component, command, data, ...)

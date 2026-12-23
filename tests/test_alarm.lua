@@ -85,11 +85,10 @@ return {
 			state = function() return {} end }
 		eq(x.drop_pod("pod"), true) eq(x.drop_pod("tank"), false) eq(x.drop_pod(nil), false)
 		eq(x.armed({ state = {} }, { avatar = "me", target = "pod", vehicle = "turret" }), false, "in the ship's Hellpod: no crosshair")
-		-- Vehicle seats: a driver never gets the aiming crosshair, a gunner only while firing.
-		eq(x.vehicle_look(false, true, true), "idle", "driver firing: still idle")
-		eq(x.vehicle_look(false, true, false), nil, "driver, crosshair not kept up: none")
-		eq(x.vehicle_look(true, true, true), "aim", "gunner firing")
-		eq(x.vehicle_look(true, false, true), nil, "gunner not firing: none")
+		-- Vehicle seats: a driver never gets the aiming crosshair, a seat with a gun always does.
+		eq(x.vehicle_look(false, true), "idle", "driver, crosshair kept up")
+		eq(x.vehicle_look(false, false), nil, "driver, crosshair not kept up: none")
+		eq(x.vehicle_look(true, false), "aim", "a gun at the seat")
 		EntityAux = { has_component = function(u, name) return name == "seat" and u ~= "turret" end,
 			state = function(u, name)
 				if name == "seat" then return { seat_weapon_units = { "gun" }, weapon_index_to_seat = { 2 } } end
@@ -102,8 +101,7 @@ return {
 		eq(x.seat_armed({ avatar = "driver", target = "exo", vehicle = "exo" }), true, "an exosuit's pilot fires the exosuit")
 		eq(x.seat_armed({ avatar = "gunner", target = "exo", vehicle = "exo" }), true, "seat 2 with a seat gun")
 		local env2 = { state = { active = true, crosshair = { x = 1, y = 1 }, vehicle = true, seat_armed = true, firing = false, armed = true } }
-		eq(x.look(env2, true), nil, "gunner between shots: nothing")
-		env2.state.firing = true
+		eq(x.look(env2, false), "aim", "between shots, with the crosshair not kept up")
 		eq(x.look(env2, true), "aim")
 		EntityAux = had
 	end },
