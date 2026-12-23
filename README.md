@@ -22,9 +22,9 @@ Third Person Camera replaces 28 game scripts, so mods that change the same parts
 
 On gamepads, the right stick turns the camera and holding the left trigger aims. While aiming, the reload button throws grenades. Tapping the left stick while aiming swaps shoulders; that click does not sprint. While the death cam follows allies, left and right click switch between them.
 
-## Split screen
-
 In a mech, a turret or a gunner seat, the guns follow the view. With a controller, the left stick drives the tank: up and down for forward and back, left and right to turn.
+
+## Split screen
 
 With 2 to 4 players on one computer in third person, the screen splits in missions, and each player gets a view, a HUD and menus. On the ship, those players share the top-down camera. The options in Obsidian are:
 
