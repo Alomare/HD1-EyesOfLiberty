@@ -26,6 +26,9 @@
 -- the hellpod component, or when it goes off within POD_NEAR metres of a pod that came down within
 -- POD_FRESH seconds (HellpodComponent.setup_slave, on every machine).
 --
+-- Vehicles: one that comes down raises a blast of energy 8000 of its own as it lands (unit and attacker
+-- are the vehicle), and kicks nothing either (the user, 2026-12-23). A vehicle that is destroyed still does.
+--
 -- Repeats: each kick adds its strength to a fatigue that wears off at FATIGUE_RATE a second, and a new
 -- kick is exp(-TIRE * fatigue) as strong, so a barrage gives a few strong kicks and then small ones.
 local slot = obsidian.module("src/slot")
@@ -160,6 +163,18 @@ function M.from_pod(p, units)
 	return false
 end
 
+-- Whether the blast of `unit` is a vehicle's landing: the vehicle is the one that blows, and lives on.
+function M.from_landing(unit)
+	local EA = g("EntityAux")
+	if unit == nil or not EA then return false end
+	local ok, yes = pcall(function()
+		if not EA.has_component(unit, "vehicle") then return false end
+		local health = EA.state(unit, "health")
+		return not (type(health) == "table" and health.is_dead)
+	end)
+	return ok and yes and true or false
+end
+
 -- A blast of energy `e` at `p`: kicks the camera when it's near enough. Answers the strength.
 function M.blast(env, e, p)
 	if not (p and env.state.active and not env.state.watching) then return 0 end
@@ -210,7 +225,7 @@ function M.start(env)
 	obsidian.hook("ExplosionManager", "do_explosion", function(original, self, unit, position, info, attacker, owner, ...)
 		pcall(function()
 			local p = point(position)
-			if M.from_pod(p, { unit, attacker, owner }) then return end
+			if M.from_landing(unit) or M.from_pod(p, { unit, attacker, owner }) then return end
 			M.blast(env, M.energy(info), p)
 		end)
 		return original(self, unit, position, info, attacker, owner, ...)

@@ -90,6 +90,24 @@ return {
 		eq(k, 1) eq(keyboard, false)
 	end },
 
+	{ "the marks shrink as views are added, never under four fifths", function()
+		local l = layout()
+		eq(l.shrink(1, 1), 1) eq(l.shrink(1, 2), 0.9) eq(l.shrink(1, 3), 0.9) eq(l.shrink(2, 3), 0.8) eq(l.shrink(4, 4), 0.8)
+		local h = l.hud(960, 540, W, H, 1, 0.8)
+		near(h.scale, 1.2) near(h.x, 0) near(h.y, 0)
+		near(l.hud(1920, 540, W, H, 1, 0.9).x, 0, "the margin of the card stays")
+	end },
+
+	{ "each pull of the trigger with nothing to fire counts once", function()
+		local dry, t = obsidian.module("src/ammobar").dry, {}
+		eq(dry(t, true, false), false, "the last round")
+		eq(dry(t, true, true), false, "still held as it runs dry")
+		eq(dry(t, false, true), false)
+		eq(dry(t, true, true), true) eq(dry(t, true, true), false, "held")
+		dry(t, false, true)
+		eq(dry(t, true, true), true, "again")
+	end },
+
 	{ "the card keeps the size and the place it has alone", function()
 		local l = layout()
 		local solo = l.hud(W, H, W, H, 1)

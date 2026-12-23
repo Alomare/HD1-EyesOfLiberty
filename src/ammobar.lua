@@ -55,6 +55,13 @@ function M.charge(kind, st)
 	return math.max(0, math.min(1, (tonumber(st.shot_charge_timer) or 0) / most))
 end
 
+-- Whether the trigger was pulled this frame with nothing to fire. t keeps the trigger between frames.
+function M.dry(t, pulled, empty)
+	local fresh = pulled and not t.pulled
+	t.pulled = pulled and true or false
+	return fresh and empty and true or false
+end
+
 -- How thick and how visible the band of a finished reload is `t` seconds after it finished, or nil once
 -- gone.
 function M.finish(t)
@@ -188,6 +195,10 @@ function M.start(env)
 		local share, rounds, empty, size, ready = look.reading(st)
 		if share then look.track(t, weapon, share, clock, reloading) end
 		look.react(t, kind, share, rounds, empty, ready, clock, dt)
+		-- Each pull of the trigger with nothing to fire shakes the bar, as running dry does, and brings it back.
+		local input = env.camera and env.camera.input
+		local pulled = input and input.fire or false
+		if M.dry(t, pulled, empty and not reloading) then t.shake, t.shot = clock, clock end
 		local alpha = (share and not reloading) and look.alpha(t.shot, clock) or 0
 		local charge = not reloading and M.charge(kind, st) or nil
 		-- A charge building shows the bar, as a shot does.
@@ -203,13 +214,8 @@ function M.start(env)
 		local cross = state.crosshair and (state.centre or state.crosshair)
 		if not cross then return end
 		local w, h = g("Application").resolution()
-		-- In split screen the bar shrinks with the view, as the other marks around the crosshair do. The
-		-- reload button is a text to read, so it stays as large as alone.
-		local part = 1
-		if slot.on then
-			local _, vh = g("CameraManager").viewport:window()
-			part = radar.tall(vh) / h
-		end
+		-- In split screen the bar shrinks with the other marks of the view.
+		local part = slot.small or 1
 		local user = math.max(0.5, math.min(2, tonumber(env.config.get("ammo_bar_scale")) or 1))
 		local ring = hud_scale(hud and hud.hd_gui, w, h) * M.SIZE * user * part
 		local R = M.RADIUS * h * user * part
@@ -265,7 +271,7 @@ function M.start(env)
 		end
 		if empty and (rounds or kind == "beamweapon") and not discharge and not rp then
 			kit:layer(424)
-			local room = 2 * (11 - M.WIDTH) * ring / part * 0.9
+			local room = 2 * (11 - M.WIDTH) * ring * 0.9
 			local bx, by = f(0.5, r2 + e + M.BUTTON_GAP * ring + room / 2)
 			look.draw_button(kit, look.reload_button(nil), bx, by, room)
 		end

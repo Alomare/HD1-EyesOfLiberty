@@ -1,6 +1,6 @@
 -- The HUD of split screen: each view has a Hud of the game's in an overlay world of its own, which draws
--- one card, its player's, where the card of a single player sits, at the size it has without split
--- screen. The game's own Hud stays as the one the components talk to, and draws nothing.
+-- one card, its player's, where the card of a single player sits, a little smaller as views are added
+-- (split_layout.shrink), drawn at that size so it stays sharp. The game's own Hud stays as the one the components talk to, and draws nothing.
 --
 -- What tells every player the same shows once, over the whole window, where a single player has it: the
 -- objectives, "objective completed", the stratagems on their way, the hints, the warnings of the
@@ -12,6 +12,7 @@ local M = {}
 
 local g = function(name) return rawget(_G, name) end
 M.drawing = nil         -- the slot whose Hud draws now
+M.whole_small = 1       -- the size of the shared layer, as a share of the size alone
 M.whole = nil           -- { view, world, hd_gui, gui_manager }: the layer over the whole window
 M.told = false          -- whether this frame's shared drawings are done: the first Hud to draw does them
 M.WHOLE = "eol_split_whole"
@@ -25,12 +26,27 @@ end
 local function gui_update(self)
 	local w, h = self.viewport_proxy:window()
 	local W, H = g("Application").resolution()
-	local user = user_scale()
+	local user, small = user_scale(), self.eol_slot and self.eol_slot.small or 1
 	local at = self.eol_at
-	if at and at.w == w and at.h == h and at.W == W and at.H == H and at.user == user then return end
-	local fit = layout.hud(w, h, W, H, user)
-	self.eol_at = { w = w, h = h, W = W, H = H, user = user }
+	if at and at.w == w and at.h == h and at.W == W and at.H == H and at.user == user and at.small == small then return end
+	local fit = layout.hud(w, h, W, H, user, small)
+	self.eol_at = { w = w, h = h, W = W, H = H, user = user, small = small }
 	self.screen_resolution.width, self.screen_resolution.height = w, h
+	self.ui_scale_resolution, self.ui_scale_user, self.ui_scale = fit.by_window, user * small, fit.scale
+	self.resolution_offset_x, self.resolution_offset_y = fit.x, fit.y
+	self.is_dirty = true
+	if self.clip_region then self:set_clip_region(self.clip_region) end
+end
+
+-- HdGui.update of the shared layer: the game's own layout, as with a smaller UI scale in its options.
+local function whole_update(self)
+	local W, H = g("Application").resolution()
+	local user = user_scale() * (M.whole_small or 1)
+	local at = self.eol_at
+	if at and at.W == W and at.H == H and at.user == user then return end
+	local fit = layout.hud(W, H, W, H, user)
+	self.eol_at = { W = W, H = H, user = user }
+	self.screen_resolution.width, self.screen_resolution.height = W, H
 	self.ui_scale_resolution, self.ui_scale_user, self.ui_scale = fit.by_window, user, fit.scale
 	self.resolution_offset_x, self.resolution_offset_y = fit.x, fit.y
 	self.is_dirty = true
@@ -66,7 +82,7 @@ function M.open(slot, state)
 	local guis = { hud.hd_gui, hud.hd_gui_dialogue }
 	for i = 1, 4 do guis[#guis + 1] = hud.map_hd_gui[i] end
 	for _, gui in ipairs(guis) do
-		gui.update = gui_update
+		gui.update, gui.eol_slot = gui_update, slot
 		gui:update()
 	end
 	M.gui_of = M.gui_of or setmetatable({}, { __mode = "k" })
@@ -119,6 +135,7 @@ function M.open_whole(layer, state)
 	local gui = HG(M.WHOLE, "hud_gui", { "hud/hud", "fonts/fonts" })
 	gui:add_fonts(g("FontSettings").fonts)
 	gui:set_current_font("body_large")
+	gui.update = whole_update
 	M.whole = { view = vp, world = proxy:get_world(), hd_gui = gui, gui_manager = menu.make_gui(M.WHOLE, state) }
 end
 

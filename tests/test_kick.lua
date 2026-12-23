@@ -93,6 +93,17 @@ return {
 		eq(k.blast(env, 40000, { x = -20, y = 0, z = 0 }), 0, "top-down view: nothing")
 	end },
 
+	{ "a vehicle landing kicks nothing, one that is destroyed does", function()
+		local k = kick()
+		local dead = false
+		EntityAux = { has_component = function(u, c) return u == "mech" and c == "vehicle" end, state = function() return { is_dead = dead } end }
+		eq(k.from_landing("mech"), true)
+		eq(k.from_landing("grenade"), false) eq(k.from_landing(nil), false)
+		dead = true
+		eq(k.from_landing("mech"), false)
+		EntityAux = nil
+	end },
+
 	{ "a Hellpod landing kicks nothing", function()
 		local k = kick()
 		EntityAux = { has_component = function(u, c) return u == "pod" and c == "hellpod" end }

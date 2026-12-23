@@ -124,13 +124,12 @@ function M.map_hides(api, config)
 	return ok and open == true
 end
 
--- The height the marks around the crosshair are sized by, for a view `h` pixels high: the view's. In
--- split screen a low view keeps them larger than its own height would make them, all by the same share.
+-- The height the marks around the crosshair are sized by, for a view `h` pixels high: the view's, or in
+-- split screen the window's times the size of the view's marks (split_layout.shrink).
 function M.tall(h)
 	if not slot.on then return h end
 	local _, H = g("Application").resolution()
-	if type(H) ~= "number" or H <= h then return h end
-	return math.sqrt(h / H) * H
+	return (type(H) == "number" and H or h) * (slot.small or 1)
 end
 
 -- Whether the game stands still: paused (the game's own PAUSED, which Obsidian API's time_scale sets

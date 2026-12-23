@@ -37,6 +37,15 @@ function M.far(k, n)
 	return M.SMALL_FAR
 end
 
+-- The size of the HUD marks of view k of n, as a share of the size with one view: smaller as views are
+-- added, never under SMALL (the user, 2026-12-23). The large view of three keeps the size of two views.
+M.HALF, M.SMALL = 0.9, 0.8
+function M.shrink(k, n)
+	if n < 2 then return 1 end
+	if n == 2 or (n == 3 and k == 1) then return M.HALF end
+	return M.SMALL
+end
+
 -- The bars between the views, in pixels of the window: { x, y, w, h } from the bottom left. What no view
 -- covers keeps the picture of an older frame, so they are painted.
 function M.bars(rects, W, H)
@@ -117,14 +126,16 @@ end
 
 -- How the game's HUD sits in a view of w by h on a window of W by H, scaled as if the view were the
 -- window: scale, the offset of the 1280 by 720 layout for what counts from the left and the bottom (the
--- card of the player). CARD: how far the card reaches from the left edge in the layout's units.
+-- card of the player). shrink: the size of the view's marks (M.shrink); the card keeps the margin it has
+-- without it. CARD: how far the card reaches from the left edge in the layout's units.
 M.CARD = 96 + 248 + 8
-function M.hud(w, h, W, H, user)
+function M.hud(w, h, W, H, user, shrink)
 	user = user or 1
 	local by_window = math.min(W / 1280, H / 720)
 	local s = by_window * user
 	local solo_x = (W - 1280 * s) / 2
 	local x = math.min(solo_x, math.max(0, (w - 1280 * s) / 2))
+	s = s * (shrink or 1)
 	if x + M.CARD * s > w then x = w - M.CARD * s end
 	return { by_window = by_window, scale = s, x = x, y = (H - 720 * by_window) / 2 }
 end

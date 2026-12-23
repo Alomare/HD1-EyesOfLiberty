@@ -137,7 +137,7 @@ end
 
 -- Where the image goes: its bottom left corner and size, centred on (x, y).
 function M.rect(x, y)
-	local s = M.SIZE
+	local s = M.SIZE * (slot.small or 1)
 	return x - s / 2, y - s / 2, s
 end
 

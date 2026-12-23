@@ -171,7 +171,7 @@ return {
 		},
 		compass_angle = {
 			label = w("Show view angle", "Mostrar ângulo de visão", "显示视角角度", "Afficher l'angle de vue", "Mostrar ángulo de visión", "Показывать угол обзора"),
-			info = w("The middle line of the compass and the heading in degrees.", "A linha do meio da bússola e a direção em graus.", "指南针中间的线和以度为单位的朝向。", "La ligne au centre de la boussole et le cap en degrés.", "La línea central de la brújula y el rumbo en grados.", "Средняя линия компаса и курс в градусах."),
+			info = w("The heading in degrees under the compass.", "A direção em graus embaixo da bússola.", "指南针下方以度为单位的朝向。", "Le cap en degrés sous la boussole.", "El rumbo en grados debajo de la brújula.", "Курс в градусах под компасом."),
 		},
 		pings = {
 			label = w("Pings", "Marcações", "标记", "Marquages", "Marcas", "Метки"),

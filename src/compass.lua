@@ -1,7 +1,7 @@
 -- Compass: in third person, a strip at the top of the screen in the look of Helldivers Arcade's level
 -- bar (the HUD's basicbox_01 panel, 560 design pixels wide), thinner. It scrolls with the camera's
 -- heading: white letters N, E, S and W on the cardinal points, smaller NE, SE, SW and NW on the 45s, and
--- a faint short line every TICK degrees between. A short white line with a thin black outline across the top border marks the middle, and the heading in degrees shows
+-- a faint short line every TICK degrees between. The heading in degrees shows
 -- under the strip in the game's body font. Objectives found on the map show at their bearing from the Helldiver, at any distance, with
 -- their map icon in the map's colour: white, grey once complete or while not available yet (the
 -- extraction), red when failed. One still hidden in a search zone doesn't show. The places suitcases
@@ -17,7 +17,7 @@
 --
 -- Options: compass (on), compass_width ("short", "medium", "wide": the strip and the degrees across it
 -- grow together, so the letters keep their spacing), compass_opacity (the panel, 0 to 1, 0.8 by
--- default) and compass_angle (the middle line and the heading in degrees).
+-- default) and compass_angle (the heading in degrees).
 --
 -- Map markers: each player's marker on the map (the "map_ping" field of the player's game object, in
 -- the map's own coordinates, { -1000, -1000 } for none) shows at its bearing for as long as it is on
@@ -42,14 +42,12 @@ M.TICK_SHORT = 6        -- design pixels, a line
 M.LINE_LAYER = 470      -- the line to the bunker, over the letters and under the icons
 M.ICON_LAYER = 471      -- the map icons on the HUD's gui, over the panel (PANEL_LAYER)
 M.PANEL_LAYER = 466
-M.MARK_W, M.MARK_H = 1.875, 5 -- design pixels, the line marking the middle (25 % over 1.5 by 4, 2026-12-03)
-M.MARK_GAP = 1          -- design pixels between its outline and the top border, so it stands clear of the strip
-M.MARK_EDGE = 1         -- design pixels, its black outline
 M.HEADING_SIZE = 22     -- design pixels
 M.TICK_COLOR = "#ffffff58"
 M.LAYER = 465           -- under the hurt indicator (470)
 M.TINT = "#ffffffcc"    -- the box, as the Arcade bar
 M.FRAME = "#0e0e0dc0"   -- the outline
+M.FRAME_W = 1           -- design pixels, the same on all four sides
 M.GUIDE = { 255, 224, 32 } -- the bunker of the one who carries or leads, and the line to it
 M.GUIDE_DOT, M.GUIDE_GAP, M.GUIDE_LINE = 5, 5, 2.5 -- design pixels: the dot across, the gap after it, the line's height
 M.CARRY_NEAR = 6        -- metres from the Helldiver, the most the place of the suitcase in hand can be off
@@ -59,7 +57,7 @@ M.LETTERS = { [0] = "N", [90] = "E", [180] = "S", [270] = "W" }
 M.BETWEEN = { [45] = "NE", [135] = "SE", [225] = "SW", [315] = "NW" }
 M.BETWEEN_SIZE = 16     -- design pixels, the letters between the cardinal points
 M.CAP_MID = 0.35        -- the middle of a capital over the baseline, as a share of the size, unmeasured
-M.BOX_UV = { 0.25, 0.01, 0.75, 0.99 }
+M.BOX_UV = { 0.25, 0.15, 0.75, 0.85 } -- inside the picture's own border, which made the top look thicker
 M.PING_ICON = "map_marker_ping"
 M.DROP_ICON = "icon_map_objective_bunker_01"
 -- Hud.objective_colors, by an objective's state; pending is white (no colour). The state "hidden" is an
@@ -366,7 +364,7 @@ function M.draw_icons(hud)
 	gui:set_ignore_size_scale(true)
 	local ok, err = pcall(function()
 		if panel then
-			local x, y, w, h, f = panel.x, panel.y, panel.w, panel.h, 2 * panel.s
+			local x, y, w, h, f = panel.x, panel.y, panel.w, panel.h, math.max(1, floor(M.FRAME_W * panel.s + 0.5))
 			local fill = floor(255 * math.max(0, math.min(1, panel.opacity or M.OPACITY)) + 0.5)
 			if fill > 0 then
 				gui:image("basicbox_01", V3(x, y, M.PANEL_LAYER), V2(w, h), C(fill, 255, 255, 255),
@@ -416,14 +414,14 @@ end
 M.WIDEST = 0.94         -- the most of a view the strip takes across
 
 -- How many pixels a unit of the 1920 by 1080 layout is, and how far the layout stands from the top edge.
--- In split screen both come from the whole window, so the compass is as large and as sharp as alone.
+-- In split screen both come from the whole window, times the size of the view's marks (split_layout.shrink).
 function M.scale(w, h)
 	if slot.on then
 		local W, H = g("Application").resolution()
 		if type(W) == "number" and type(H) == "number" and W > 0 and H > 0 then w, h = W, H end
 	end
 	local s = math.min(w / M.W, h / M.H)
-	return s, (h - M.H * s) / 2
+	return s * (slot.small or 1), (h - M.H * s) / 2
 end
 
 -- Whether the HUD shows: not paused, no menu over it, the map shut, no photo being taken. The pings
@@ -472,6 +470,8 @@ function M.start(env)
 		local opacity = tonumber(config.get("compass_opacity")) or M.OPACITY
 		local bw, bh = box_w * s, B.h * s
 		local x, y = (w - bw) / 2, h - room - (B.top + B.h) * s
+		-- Whole pixels, so the outline is as thick on every side.
+		x, y, bw, bh = floor(x + 0.5), floor(y + 0.5), floor(bw + 0.5), floor(bh + 0.5)
 		M.panel = { x = x, y = y, w = bw, h = bh, s = s, opacity = opacity }
 		local tx, tw = x + B.inset * s, bw - 2 * B.inset * s
 		local mid, cy = tx + tw / 2, y + bh / 2
@@ -574,16 +574,10 @@ function M.start(env)
 			kit:poly(big, "#000000ff")
 			kit:poly(small, guiding and { M.GUIDE[1], M.GUIDE[2], M.GUIDE[3], 255 } or M.WHITE)
 		end
-		-- The middle: a short white line standing just over the top border, and the heading
-		-- under the strip; both left out with the Show view angle option off. Whole pixels, so it stays sharp.
+		-- The heading under the strip, left out with the Show view angle option off.
 		if config.get("compass_angle") == false then return end
 		kit:layer(M.LAYER + 4)
-		local mw, mh, ow = math.max(1, floor(M.MARK_W * s + 0.5)), math.max(1, floor(M.MARK_H * s + 0.5)), math.max(1, floor(M.MARK_EDGE * s + 0.5))
 		local mx = x0 + mid
-		local my = y0 + y + bh + ow + math.max(1, floor(M.MARK_GAP * s + 0.5))
-		kit:rect(mx - mw / 2 - ow, my - ow, mw + 2 * ow, mh + 2 * ow, "#000000ff")
-		kit:rect(mx - mw / 2, my, mw, mh, M.WHITE)
-		-- The heading under the strip.
 		local hs = M.HEADING_SIZE * s
 		local d = math.max(1, floor(hs / 20))
 		kit:text(M.heading_text(heading), mx + d, y0 + y - 6 * s - hs * 0.8 - d, { font = "body", size = hs, align = "center", color = "#000000c0" })

@@ -162,7 +162,7 @@ local function close_slot(slot, state, alive)
 		local name = slot.world_name
 		pcall(function() g("WorldManager"):destroy_world(name) end)
 	end
-	slot.on, slot.menu, slot.mouse, slot.far = false, false, nil, nil
+	slot.on, slot.menu, slot.mouse, slot.far, slot.small = false, false, nil, nil, nil
 	slot.view, slot.view_name, slot.view_proxy, slot.overlay, slot.world, slot.world_name = nil, nil, nil, nil, nil, nil
 	slot.cm, slot.unit, slot.record, slot.player, slot.pad, slot.mirrors, slot.fades, slot.entities = nil, nil, nil, nil, nil, nil, nil, nil
 end
@@ -220,8 +220,10 @@ local function place_views(one)
 		local vp = k == 1 and one or slot.view
 		set_rect(vp, r)
 		set_rect(slot.overlay, r)
-		slot.far = layout.far(k, n)
+		slot.far, slot.small = layout.far(k, n), layout.shrink(k, n)
 	end
+	-- What shows once for everybody takes the size of the small views.
+	hud.whole_small = layout.shrink(n, n)
 end
 
 local function start(cm, state)

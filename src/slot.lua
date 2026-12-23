@@ -17,6 +17,7 @@
 --   cm       what g("CameraManager") answers: the game's with this slot's viewport
 --   world    the overlay world of the slot's HUD, which src/art.lua draws in; nil draws in the level
 --   far      how much farther the camera sits, as a multiple of its distance (nil for as it is)
+--   small    the size of the marks and the HUD in this view, as a share of the size alone (nil for 1)
 --   menu     true while this player has a menu open
 --   hud      the slot's Hud, the only one the slot's Hud hooks run for
 --   shared   one table for all slots: pings (a counter), ping_to (who hears of a local ping), view_held (the Helldiver whose view another mod holds still), keyboard

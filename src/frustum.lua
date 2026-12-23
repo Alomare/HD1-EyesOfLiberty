@@ -145,6 +145,65 @@ function M.downed_marker(gui, health, info, original, ...)
 	return unpack(results, 2, table.maxn(results))
 end
 
+-- Name cards fade out near the crosshair (the user, 2026-12-23): TAG_LEAST opaque with the crosshair on
+-- the card, up to full TAG_FAR away from it. Pixels at 1080 lines, times the size of the view's marks.
+M.TAG_LEAST = 0.1
+M.TAG_TOUCH, M.TAG_FAR = 16, 90
+M.TAG_UP = 21         -- layout units the card sits under its point (Hud.draw_player_name_in_world)
+
+-- How opaque a card is with its nearest edge `d` pixels from the crosshair's middle. unit: the pixels of
+-- one line at 1080.
+function M.tag_alpha(d, unit)
+	local t = (d / unit - M.TAG_TOUCH) / (M.TAG_FAR - M.TAG_TOUCH)
+	return M.TAG_LEAST + (1 - M.TAG_LEAST) * math.max(0, math.min(1, t))
+end
+
+-- How far (x, y) is from the card of a player whose point is (px, py), the name w by h layout units at
+-- scale s. 0 on the card.
+function M.tag_distance(x, y, px, py, w, h, s)
+	local dx = math.max(0, math.abs(x - px) - (w / 2 + 4) * s)
+	local dy = math.max(0, math.abs(y - (py - M.TAG_UP * s)) - (h / 2 + 3) * s)
+	return math.sqrt(dx * dx + dy * dy)
+end
+
+-- Runs the game's name card with everything it draws `alpha` as opaque.
+local fading = 1
+local function dim(c)
+	if c == nil then return g("Color")(math.floor(255 * fading + 0.5), 255, 255, 255) end
+	local a, r, gg, b = g("Quaternion").to_elements(c)
+	return g("Color")(a * fading, r, gg, b)
+end
+local FADED = {
+	image = function(of) return function(s, name, pos, size, c, ...) return of(s, name, pos, size, dim(c), ...) end end,
+	rect = function(of) return function(s, pos, size, c, ...) return of(s, pos, size, dim(c), ...) end end,
+	update_text = function(of) return function(s, id, text, pos, c, ...) return of(s, id, text, pos, dim(c), ...) end end,
+	create_text = function(of) return function(s, text, pos, c, ...) return of(s, text, pos, dim(c), ...) end end,
+}
+function M.faded(gui, alpha, original, ...)
+	fading = alpha
+	local own = {}
+	for n, wrap in pairs(FADED) do
+		own[n] = rawget(gui, n)
+		rawset(gui, n, wrap(gui[n]))
+	end
+	local r = scoped.pack(pcall(original, ...))
+	for n in pairs(FADED) do rawset(gui, n, own[n]) end
+	if not r[1] then error(r[2], 0) end
+	return unpack(r, 2, r.n)
+end
+
+-- How opaque the card of `name` is now: 1 without a crosshair or with the card at the edge of the screen.
+function M.tag_now(env, gui, info, name)
+	local cross = env.state.crosshair
+	local size = type(info) == "table" and type(info.sizes) == "table" and info.sizes[name]
+	local cm = g("CameraManager")
+	if not (cross and size and type(cm) == "table" and cm.viewport) or M.card_off_screen(gui, info) then return 1 end
+	local p = info.screen_pos_immediate
+	local _, h, x0, y0 = cm.viewport:window()
+	local d = M.tag_distance(cross.x - (x0 or 0), cross.y - (y0 or 0), p.x, p.y, size[1] or 0, size[2] or 0, gui.ui_scale or 1)
+	return M.tag_alpha(d, obsidian.module("src/radar").tall(h) / 1080)
+end
+
 -- Removes the text of a name card the game made already.
 function M.drop_card(hud, info)
 	local texts = type(info) == "table" and type(info.gui_objects) == "table" and info.gui_objects.texts
@@ -224,6 +283,12 @@ function M.install(env)
 		if M.own_card(env, unit, remote, health) then
 			pcall(M.drop_card, self, info)
 			return
+		end
+		if state.active and type(self) == "table" and self.hd_gui then
+			local ok, alpha = pcall(M.tag_now, env, self.hd_gui, info, name)
+			if ok and alpha < 1 then
+				return M.faded(self.hd_gui, alpha, original, self, dt, info, player, unit, health, shield, character, name, remote, ...)
+			end
 		end
 		if state.active and type(health) == "table" and health.is_downed and type(self) == "table" and self.hd_gui then
 			return M.downed_marker(self.hd_gui, health, info, original, self, dt, info, player, unit, health, shield,

@@ -765,6 +765,28 @@ return {
 		near(x, 960) assert(y < 0, "dead behind: below the screen")
 	end },
 
+	{ "a name card fades to a tenth as the crosshair comes onto it", function()
+		local f = obsidian.module("src/frustum")
+		eq(f.tag_distance(960, 519, 960, 540, 100, 20, 1), 0, "on the card")
+		near(f.tag_distance(1064, 519, 960, 540, 100, 20, 1), 50, "beside it")
+		near(f.tag_alpha(0, 1), 0.1) near(f.tag_alpha(16, 1), 0.1) near(f.tag_alpha(90, 1), 1) near(f.tag_alpha(500, 1), 1)
+		assert(f.tag_alpha(50, 1) > 0.1 and f.tag_alpha(50, 1) < 1)
+		_G.Color = function(a, r, g2, b) return { a, r, g2, b } end
+		_G.Quaternion = _G.Quaternion or {}
+		local was = Quaternion.to_elements
+		Quaternion.to_elements = function(c) return c[1], c[2], c[3], c[4] end
+		local seen = {}
+		local class = { image = function(_, _, _, _, c) seen[#seen + 1] = c[1] end, rect = function(_, _, _, c) seen[#seen + 1] = c[1] end,
+			update_text = function(_, _, _, _, c) seen[#seen + 1] = c[1] end, create_text = function(_, _, _, c) seen[#seen + 1] = c[1] end }
+		local gui = setmetatable({}, { __index = class })
+		f.faded(gui, 0.5, function()
+			gui:image("band", 0, 0, { 200, 1, 2, 3 }) gui:rect(0, 0, { 100, 1, 2, 3 }) gui:update_text(1, "Bravo", 0, { 50, 1, 2, 3 })
+		end)
+		eq(seen[1], 100) eq(seen[2], 50) eq(seen[3], 25)
+		eq(rawget(gui, "image"), nil, "the gui is given back")
+		Quaternion.to_elements = was
+	end },
+
 	{ "a downed ally's off-screen marker and name take the red of the heartbeat", function()
 		local f = obsidian.module("src/frustum")
 		_G.Color = function(a, r, g2, b) return { a, r, g2, b } end

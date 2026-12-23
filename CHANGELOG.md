@@ -19,13 +19,18 @@ New, changed, fixed or removed features, one line each, brief and direct. The se
 - New: While carrying a suitcase or leading civilians in third person, the bunker is bright yellow on the compass, with a dot in the middle of the compass and a line to the bunker.
 - New: Hold D-Pad Down on a controller to ping in third person, for each player in split screen. The Ping controller button option changes the button or turns it off.
 - New: Mods with a menu can hold the third person view still while the menu is open.
-- Changed: The outline of the compass is nearly black and a little see-through.
+- Changed: The outline of the compass is thinner, the same on all sides, nearly black and a little see-through.
+- New: In third person, the names over other Helldivers fade out near the crosshair, down to 10% with the crosshair on them.
+- Removed: The small line over the middle of the compass.
+- New: Each pull of the trigger with an empty magazine or an overheated laser shakes the ammo bar, as running dry does.
 - Changed: While carrying a suitcase in third person, the compass no longer shows the icon of that suitcase to the carrier.
 - Changed: In third person, patrols arrive with the spawn animation of their faction, such as digging out or dropping in, instead of appearing standing. The Keep patrols option switches this off.
 - New: In split screen, mods that draw a crosshair can draw one in every view.
 - New: In split screen, the camera sits farther back in the small views: both of two, the two smaller ones of three and all four. The large view of three keeps the distance of the options.
+- New: In split screen, the HUD, the compass, the crosshair and the marks around it get smaller as views are added, down to 80% of the full size.
 - Changed: In third person, the guns of a mech, a turret or a gunner seat follow the view all the time, and the crosshair always shows there. Before, both needed the fire or aim button held.
 - Changed: In third person with a controller, the left stick drives the tank: up and down for forward and back, left and right to turn. Before, each stick drove one track, and the right stick also turned the view.
+- Fixed: In third person, a vehicle that landed nearby knocked the camera as an explosion does.
 - Fixed: In third person with a controller, the left trigger did not fire the second gun of a mech or a tank, or reverse the APC.
 
 ## 1.2.4

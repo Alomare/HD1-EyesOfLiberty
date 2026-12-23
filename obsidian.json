@@ -259,7 +259,7 @@
     { "id": "compass_angle", "type": "toggle", "default": true,
       "group": "navigation", "part": "view", "scope": "client", "visible_when": {"compass": true},
       "label": { "en": "Show view angle", "pt-BR": "Mostrar ângulo de visão", "zh-CN": "显示视角角度", "fr": "Afficher l'angle de vue", "es": "Mostrar ángulo de visión", "ru": "Показывать угол обзора" },
-      "description": { "en": "The line in the middle of the compass and the heading in degrees under it.", "pt-BR": "A linha no meio da bússola e a direção em graus embaixo dela.", "zh-CN": "指南针中间的线以及其下方以度为单位的朝向。", "fr": "La ligne au centre de la boussole et le cap en degrés en dessous.", "es": "La línea en el centro de la brújula y el rumbo en grados debajo de ella.", "ru": "Линия в центре компаса и курс в градусах под ней." } },
+      "description": { "en": "The heading in degrees under the compass.", "pt-BR": "A direção em graus embaixo da bússola.", "zh-CN": "指南针下方以度为单位的朝向。", "fr": "Le cap en degrés sous la boussole.", "es": "El rumbo en grados debajo de la brújula.", "ru": "Курс в градусах под компасом." } },
     { "id": "pings", "type": "toggle", "default": true,
       "group": "navigation", "part": "view", "scope": "client",
       "label": { "en": "Pings", "pt-BR": "Marcações", "zh-CN": "标记", "fr": "Marquages", "es": "Marcas", "ru": "Метки" },

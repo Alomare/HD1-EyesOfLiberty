@@ -128,7 +128,7 @@ function export.crosshair() return spot_of(state, covered, env.api) end
 
 -- The same for every view on screen (since 1.3.0): a list with what export.crosshair answers for each, and with
 -- it unit, the Helldiver of the view (nil without split screen: this player's), camera, the camera of the
--- view, and height, its height in pixels. Without split screen, one entry. nil while the top-down camera is on.
+-- view, height, its height in pixels, and scale, the size of the marks in the view (1 for the size alone). Without split screen, one entry. nil while the top-down camera is on.
 function export.crosshairs()
 	if not split.on then
 		local spot = export.crosshair()
@@ -141,7 +141,7 @@ function export.crosshairs()
 		if k > 1 then shown = s.modules["src/compass"] and s.modules["src/compass"].shown or shown end
 		local spot = e and spot_of(e.state, shown, e.api)
 		if spot then
-			spot.view, spot.unit = k, s.unit
+			spot.view, spot.unit, spot.scale = k, s.unit, s.small or 1
 			local vp = s.cm and s.cm.viewport
 			if vp then
 				local _, h = vp:window()
