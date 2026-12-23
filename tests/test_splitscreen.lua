@@ -38,6 +38,12 @@ return {
 		near(top.w, 1) near(top.y, 0.5) near(bottom.w, 1) near(bottom.y, 0)
 	end },
 
+	{ "small views have the camera farther out, the large one of three doesn't", function()
+		local l = layout()
+		eq(l.far(1, 1), 1) eq(l.far(1, 3), 1)
+		for _, c in ipairs({ { 1, 2 }, { 2, 2 }, { 2, 3 }, { 3, 3 }, { 1, 4 }, { 4, 4 } }) do eq(l.far(c[1], c[2]), l.SMALL_FAR) end
+	end },
+
 	{ "the gap is in pixels, and bars cover what no view does", function()
 		local l = layout()
 		for _, c in ipairs({ { 2, { two = "side", gap = 10 } }, { 2, { two = "stacked", gap = 10 } }, { 3, { gap = 10 } }, { 4, { four = "columns", gap = 10 } } }) do

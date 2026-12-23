@@ -95,6 +95,9 @@ local NO_API = {}
 local compass_shown = started["src/compass"] and started["src/compass"].shown
 local function covered(a) return compass_shown == nil or compass_shown(a) end
 
+local shared = obsidian.module("src/slot").shared
+local split = obsidian.module("src/split")
+
 -- Where shots go on screen while third person steers the view: { x, y, aiming, firing, vehicle }, in
 -- pixels from the bottom left (the coordinates of obsidian.ui.canvas). aiming: the aim button is held;
 -- firing (since 0.4.2): fire or a throw is held, which also brings up the aiming cursor of the game in
@@ -106,11 +109,11 @@ local function covered(a) return compass_shown == nil or compass_shown(a) end
 -- not armed while the game is paused or a menu covers the HUD: Custom Crosshair drew over the pause
 -- menu, as the game's menu cursor it waits for never shows in third person.
 -- nil while the top-down camera is on.
-function export.crosshair()
+local function spot_of(state, covered, api)
 	if not state.active or not state.crosshair then return nil end
 	local aiming, firing, armed = state.aiming, state.firing, state.armed ~= false
 	if armed then
-		local ok, shown = pcall(covered, env.api or NO_API)
+		local ok, shown = pcall(covered, api or NO_API)
 		if ok and not shown then armed = false end
 	end
 	if state.vehicle then
@@ -120,11 +123,41 @@ function export.crosshair()
 	return { x = state.crosshair.x, y = state.crosshair.y, aiming = aiming, firing = firing,
 		vehicle = state.vehicle, fade = state.sprint_fade or 1, armed = armed }
 end
+function export.crosshair() return spot_of(state, covered, env.api) end
+
+-- The same for every view on screen (since 1.3.0): a list with what export.crosshair answers for each, and with
+-- it unit, the Helldiver of the view (nil without split screen: this player's), camera, the camera of the
+-- view, and height, its height in pixels. Without split screen, one entry. nil while the top-down camera is on.
+function export.crosshairs()
+	if not split.on then
+		local spot = export.crosshair()
+		return spot and { spot } or nil
+	end
+	local out = {}
+	for k, s in ipairs(split.active) do
+		local e = k == 1 and env or s.env
+		local shown = covered
+		if k > 1 then shown = s.modules["src/compass"] and s.modules["src/compass"].shown or shown end
+		local spot = e and spot_of(e.state, shown, e.api)
+		if spot then
+			spot.view, spot.unit = k, s.unit
+			local vp = s.cm and s.cm.viewport
+			if vp then
+				local _, h = vp:window()
+				spot.camera, spot.height = vp:get_camera(), h
+			end
+			out[#out + 1] = spot
+		end
+	end
+	return out
+end
 
 -- Another mod draws the crosshair from now on (Custom Crosshair does this). Eyes of Liberty
--- stops drawing the game's crosshair at the middle of the view. Answers true.
-function export.claim_crosshair(mod_id)
+-- stops drawing the game's crosshair at the middle of the view. every_view (since 1.3.0): the mod draws the
+-- crosshairs of all the views of split screen (export.crosshairs), not only the first. Answers true.
+function export.claim_crosshair(mod_id, every_view)
 	state.claimed_by = mod_id or obsidian.caller and obsidian.caller() or "unknown"
+	if every_view then shared.claimed_by = state.claimed_by end
 	return true
 end
 
@@ -152,14 +185,12 @@ end
 
 -- Holds the view of a Helldiver of this computer still (since 1.3.0), for a mod with a menu the mouse or the right
 -- stick points at. Without a unit the view turns again.
-local shared = obsidian.module("src/slot").shared
 function export.hold_view(unit)
 	shared.view_held = unit
 end
 
 -- Where the view of a Helldiver of this computer is on screen in split screen (since 1.3.0): x, y, width and height in
 -- pixels, from the bottom left. nil without split screen, or when the unit has no view.
-local split = obsidian.module("src/split")
 function export.view_of(unit)
 	if not split.on or unit == nil then return nil end
 	for _, s in ipairs(split.active) do

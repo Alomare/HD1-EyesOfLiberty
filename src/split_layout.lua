@@ -29,6 +29,14 @@ function M.rects(n, opts, W, H)
 	return { r(0, top, hw, hh), r(right, top, hw, hh), r(0, 0, hw, hh), r(right, 0, hw, hh) }
 end
 
+-- How much farther the camera of view k of n sits: the small views show little around the Helldiver. The
+-- large view of three keeps the distance of the options.
+M.SMALL_FAR = 1.4
+function M.far(k, n)
+	if n < 2 or (n == 3 and k == 1) then return 1 end
+	return M.SMALL_FAR
+end
+
 -- The bars between the views, in pixels of the window: { x, y, w, h } from the bottom left. What no view
 -- covers keeps the picture of an older frame, so they are painted.
 function M.bars(rects, W, H)

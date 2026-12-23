@@ -53,4 +53,4 @@ Pings show only for teammates with the mod. Nothing goes to the game chat.
 
 First person is in development, for separate beta versions.
 
-Mod authors can read the camera state through `obsidian.import("alomare.eyesofliberty")`: `active()`, `mode()`, `crosshair()` and `shoulder()`. `hold_view(unit)` keeps the view of a Helldiver still while a menu of your mod takes the mouse or the right stick, and `hold_view()` lets it go. `view_of(unit)` answers where the view of a Helldiver is in split screen: x, y, width and height in pixels.
+Mod authors can read the camera state through `obsidian.import("alomare.eyesofliberty")`: `active()`, `mode()`, `crosshair()` and `shoulder()`. `crosshairs()` answers one entry like that of `crosshair()` for each view on screen, with the Helldiver in `unit`; a mod that draws all of them calls `claim_crosshair(id, true)`. `hold_view(unit)` keeps the view of a Helldiver still while a menu of your mod takes the mouse or the right stick, and `hold_view()` lets it go. `view_of(unit)` answers where the view of a Helldiver is in split screen: x, y, width and height in pixels.

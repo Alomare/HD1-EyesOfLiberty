@@ -80,6 +80,19 @@ return {
 		eq(export.claim_crosshair("alomare.customcrosshair"), true)
 		local cross = obsidian.module("src/crosshair")
 		eq(cross.visible({ state = { active = true, crosshair = c, claimed_by = "alomare.customcrosshair" } }), false)
+		-- One entry for each view of split screen; the first is as export.crosshair answers.
+		eq(#export.crosshairs(), 1) eq(export.crosshairs()[1].view, nil)
+		local split, base = obsidian.module("src/split"), obsidian.module("src/slot")
+		local view = { viewport = { window = function() return 960, 1080, 960, 0 end, get_camera = function() return "camera" end } }
+		split.on, split.active = true, { { unit = "me", cm = view }, { unit = "two", cm = view, modules = {},
+			env = { state = { active = true, crosshair = { x = 1440, y = 540 }, firing = true } } } }
+		local all = export.crosshairs()
+		split.on, split.active = false, {}
+		eq(#all, 2) eq(all[1].x, 960) eq(all[2].x, 1440) eq(all[2].unit, "two") eq(all[2].view, 2) eq(all[2].height, 1080) eq(all[2].firing, true)
+		eq(base.shared.claimed_by, nil, "a claim of the first view only")
+		export.claim_crosshair("alomare.customcrosshair", true)
+		eq(cross.visible({ state = { active = true, crosshair = c } }), false, "claimed in every view")
+		base.shared.claimed_by = nil
 		E.remove()
 	end },
 

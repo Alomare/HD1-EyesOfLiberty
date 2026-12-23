@@ -742,6 +742,7 @@ function M.watch_frame(env, cm, dt, w, look)
 	elseif w.ride then distance = deathcam.RIDE_DISTANCE
 	else distance = (config.get("foot_distance") or 3) + (target and 0 or deathcam.BACK) end
 	local fov, side
+	distance = distance * (slot.far or 1)
 	distance, fov, side = rig.lens({ distance = distance, side = 0, vehicle = kind,
 		fov = kind and (config.get("vehicle_fov") or 70) or (config.get("foot_fov") or 70) })
 	local world, proxy = world_of(cm)
@@ -965,6 +966,7 @@ function M.drive(env, cm, dt)
 		end
 	end
 	local side
+	distance = distance * (slot.far or 1)
 	distance, fov, side = rig.lens({
 		distance = distance,
 		fov = kind and (config.get("vehicle_fov") or 70) or (config.get("foot_fov") or 70),

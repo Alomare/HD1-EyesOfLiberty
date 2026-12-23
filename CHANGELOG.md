@@ -24,6 +24,8 @@ New, changed, fixed or removed features, one line each, brief and direct. The se
 - Changed: In third person, patrols arrive with the spawn animation of their faction, such as digging out or dropping in, instead of appearing standing. The Keep patrols option switches this off.
 - Fixed: Candidate fix, not yet confirmed by players: in split screen, the game could crash after a player died.
 - Fixed: In split screen, the reload button beside the ammo bar was too small, and the ammo bar and enemy ring shrank too much.
+- New: In split screen, mods that draw a crosshair can draw one in every view.
+- Changed: In split screen, the camera sits farther back in the small views: both of two, the two smaller ones of three and all four. The large view of three keeps the distance of the options.
 
 ## 1.2.4
 
