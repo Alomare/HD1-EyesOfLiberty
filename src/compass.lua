@@ -7,7 +7,7 @@
 -- extraction), red when failed. One still hidden in a search zone doesn't show. The places suitcases
 -- and escorts go to show too, as on the map. The Helldiver who carries a suitcase or leads civilians has
 -- the bunker in bright yellow, a line from the middle of the strip to it, and no icon for the suitcase in
--- hand. Bearings run clockwise from north (+y), east being +x, as
+-- hand. An artillery shell is carried like a suitcase but goes to its cannon, which is marked instead. Bearings run clockwise from north (+y), east being +x, as
 -- on the game's map.
 --
 -- The panel, its letters and lines, and the map icons are drawn on the HUD's own gui (Hud.hd_gui, in
@@ -60,6 +60,7 @@ M.CAP_MID = 0.35        -- the middle of a capital over the baseline, as a share
 M.BOX_UV = { 0.25, 0.15, 0.75, 0.85 } -- inside the picture's own border, which made the top look thicker
 M.PING_ICON = "map_marker_ping"
 M.DROP_ICON = "icon_map_objective_bunker_01"
+M.CANNON_ICON = "icon_map_objective_artillery_01"
 -- Hud.objective_colors, by an objective's state; pending is white (no colour). The state "hidden" is an
 -- objective that isn't available yet, not one still to be found (objective_hidden_data).
 M.STATE_COLORS = { complete = { 128, 128, 128 }, hidden = { 128, 128, 128 }, failed = { 220, 50, 50 } }
@@ -138,7 +139,8 @@ end
 
 -- Where suitcases and escorts go, as Hud.draw_map has them, in the form of M.objectives: every drop
 -- point of a mission with a carry or an escort objective, white while a suitcase is carried or an
--- escort is under way, grey otherwise. slaves(name): the entities of a component, unit to context.
+-- escort is under way, grey otherwise. A carried thing that names where it goes (an artillery shell, to
+-- its cannon) doesn't count: no bunker takes it. slaves(name): the entities of a component, unit to context.
 function M.drop_points(list, slaves, alive, position)
 	local wanted = false
 	for _, o in ipairs(list or {}) do
@@ -153,7 +155,9 @@ function M.drop_points(list, slaves, alive, position)
 		end
 		return false
 	end
-	local under_way = any("objective_carry_object", function(st) return st.carrier ~= nil and alive(st.carrier) end)
+	local under_way = any("objective_carry_object", function(st)
+		return st.carrier ~= nil and alive(st.carrier) and not (st.intended_drop_off_unit ~= nil and alive(st.intended_drop_off_unit))
+	end)
 		or any("objective_escort", function(st) return st.enabled end)
 	local color = not under_way and M.STATE_COLORS.hidden or nil
 	for unit in pairs(slaves("droppoint") or {}) do
@@ -163,8 +167,8 @@ function M.drop_points(list, slaves, alive, position)
 	return out
 end
 
--- What `me` brings to a bunker: "carry" for a suitcase in hand, "lead" for civilians who follow, or nil,
--- and the unit of the bunker when the game names one. avatars: the units of all Helldivers. Only the host
+-- What `me` brings somewhere: "carry" for a suitcase or an artillery shell in hand, "lead" for civilians
+-- who follow, or nil, and the unit it goes to when the game names one: the cannon, for a shell. avatars: the units of all Helldivers. Only the host
 -- knows who a civilian follows; elsewhere it is the Helldiver nearest to them.
 function M.burden(slaves, me, avatars, alive, position)
 	for _, ctx in pairs(slaves("objective_carry_object") or {}) do
@@ -195,15 +199,32 @@ function M.burden(slaves, me, avatars, alive, position)
 	return nil
 end
 
--- Marks the bunker to go to among the drop points (`to`, or the nearest to `at`) and answers it.
+-- Marks the bunker to go to among the drop points (`to`, or the nearest to `at` when `to` is nil) and
+-- answers it, or nil when it isn't one of them.
 function M.guide(drops, to, at)
 	local found, best = nil, nil
 	for _, d in ipairs(drops) do
 		local far = (d.x - at.x) ^ 2 + (d.y - at.y) ^ 2
-		if to ~= nil and d.unit == to then found = d break end
-		if not best or far < best then found, best = d, far end
+		if to ~= nil then
+			if d.unit == to then found = d break end
+		elseif not best or far < best then found, best = d, far end
 	end
 	if found then found.color, found.dim, found.guide = M.GUIDE, nil, true end
+	return found
+end
+
+-- Marks the cannon at `at`, where the shell in hand goes, among the places, and answers it. One not
+-- among them (still in its search zone) is added.
+function M.guide_cannon(places, at)
+	local found = nil
+	for _, o in ipairs(places) do
+		if o.type == "objective_interact_object" and (o.x - at.x) ^ 2 + (o.y - at.y) ^ 2 <= 1 then found = o break end
+	end
+	if not found then
+		found = { x = at.x, y = at.y, icon = M.CANNON_ICON }
+		places[#places + 1] = found
+	end
+	found.color, found.dim, found.guide = M.GUIDE, nil, true
 	return found
 end
 
@@ -522,12 +543,13 @@ function M.start(env)
 				local function slaves(name) return api.game.slaves and api.game.slaves(name) end
 				local alive, position = function(u) return U.alive(u) end, function(u) return U.world_position(u, 0) end
 				local ok, drops = pcall(M.drop_points, list, slaves, alive, position)
-				if ok and #drops > 0 then
+				-- Shells aren't objectives, so a mission with a cannon may have no drop points.
+				if ok and (#drops > 0 or next(slaves("objective_carry_object") or {}) ~= nil) then
 					local avatars = {}
 					for i, a in ipairs(api.game.all_avatars and api.game.all_avatars() or {}) do avatars[i] = a.unit end
 					local got, burden, to = pcall(M.burden, slaves, me, avatars, alive, position)
-					if got and burden then M.guide(drops, to, p0) end
-					if got and burden == "carry" then M.drop_carried(places, p0) end
+					if got and burden and not M.guide(drops, to, p0) and to then M.guide_cannon(places, position(to)) end
+					if got and burden == "carry" and not to then M.drop_carried(places, p0) end
 				end
 				for _, d in ipairs(ok and drops or {}) do places[#places + 1] = d end
 				-- The grey and red ones first, the bunker to go to last.

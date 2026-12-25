@@ -237,6 +237,55 @@ return {
 		eq(c.guide(drops, "far", at.me).unit, "far")
 	end },
 
+	{ "an artillery shell goes to its cannon, not to a bunker", function()
+		local e = E.install()
+		local kit = recorder()
+		obsidian.ui = { canvas = function() return kit end }
+		e.units.me = { position = { x = 0, y = 0, z = 0 } }
+		e.units.pal = { position = { x = 3, y = 0, z = 0 } }
+		e.units.base = { position = { x = 20, y = 5, z = 0 } }
+		e.units.cannon = { position = { x = 100, y = 0, z = 0 } }
+		local cannon = { icon = "cannon", state = "pending", type = "objective_interact_object", position = { { x = 100, y = 0, z = 0 } } }
+		local case = { icon = "case", state = "pending", type = "objective_carry_object", position = { { x = 2, y = 0, z = 0 } } }
+		local list = { cannon, case }
+		local shell = { mission_state = "pending", carrier = "me", intended_drop_off_unit = "cannon" }
+		local slaves = { droppoint = { base = { state = {} } }, objective_carry_object = { shell = { state = shell } } }
+		local mm = { get_objectives = function() return list end }
+		local env = E.env({ game = { in_mission = function() return true end, my_unit = function() return "me" end,
+			state = function() return { mission_manager = mm } end, slaves = function(n) return slaves[n] or {} end } })
+		env.config.get = function() return nil end
+		env.view = { forward = { x = 1, y = 0, z = 0 } }
+		local c = compass()
+		c.start(env)
+		env.state.active = true
+		local function icons()
+			for _, f in ipairs(FRAMES) do f.fn() end
+			local out = {}
+			for _, i in ipairs(c.icons) do out[i.icon] = i end
+			return out
+		end
+		local seen = icons()
+		eq(seen.cannon.color, c.GUIDE, "the cannon in yellow")
+		eq(seen[c.DROP_ICON].color[1], 128, "the bunker stays grey")
+		assert(seen.case, "a suitcase lying near stays on the compass")
+		list = { cannon }
+		slaves.droppoint = nil
+		eq(icons().cannon.color, c.GUIDE, "a mission without a bunker")
+		cannon.objective_hidden_data = {}
+		seen = icons()
+		eq(seen.cannon, nil) eq(seen[c.CANNON_ICON].color, c.GUIDE, "a cannon not found yet")
+		cannon.objective_hidden_data = nil
+		shell.carrier = "pal"
+		eq(icons().cannon.color, nil, "in another's hands: white")
+		-- A suitcase names no place to go: the bunker, as before.
+		list, slaves.droppoint = { cannon, case }, { base = { state = {} } }
+		shell.carrier, shell.intended_drop_off_unit = "me", nil
+		seen = icons()
+		eq(seen[c.DROP_ICON].color, c.GUIDE) eq(seen.cannon.color, nil) eq(seen.case, nil, "the suitcase in hand")
+		obsidian.ui = nil
+		E.remove()
+	end },
+
 	{ "the suitcase in hand leaves the compass, another one stays", function()
 		local c = compass()
 		local places = { { x = 80, y = 0, type = "objective_carry_object" }, { x = 1, y = 1, type = "objective_carry_object" }, { x = 0, y = 0, type = "objective_kill" } }

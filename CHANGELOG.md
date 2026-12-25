@@ -5,6 +5,7 @@ New, changed, fixed or removed features, one line each, brief and direct. The se
 ## 1.3.1
 
 - Changed: Accessories from Freedom Reloaded hide with the body when the camera is close.
+- Fixed: While carrying an artillery shell, the compass pointed to the bunker. Now it points to the artillery cannon.
 
 ## 1.3.0
 
