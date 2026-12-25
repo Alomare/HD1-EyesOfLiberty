@@ -23,7 +23,7 @@ local obsidian, g = slot.obsidian, slot.g
 local M = {}
 
 M.PARTS = { "body_unit", "helmet_unit", "cape_unit", "heavy_armor_unit", "all_terrain_boots_unit",
-	"accessory_unit" } -- the last one is of Helldivers Expanded
+	"accessory_unit" } -- the last one is of Freedom Reloaded
 M.LIFT_FROM = 1.2     -- metres of hips over the root that count as standing; above that the parts rise
 M.NEAR, M.FAR = 0.55, 0.7 -- metres from the camera to the body's middle line: hide, show again
 M.BODY = { 0.25, 1.65 } -- metres over the root: the bottom and top of the body's middle line

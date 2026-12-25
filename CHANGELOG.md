@@ -4,7 +4,7 @@ New, changed, fixed or removed features, one line each, brief and direct. The se
 
 ## 1.3.1
 
-- Changed: Accessories from Helldivers Expanded hide with the body when the camera is close.
+- Changed: Accessories from Freedom Reloaded hide with the body when the camera is close.
 
 ## 1.3.0
 
