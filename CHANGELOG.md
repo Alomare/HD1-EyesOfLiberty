@@ -2,6 +2,10 @@
 
 New, changed, fixed or removed features, one line each, brief and direct. The section for a release becomes the release notes.
 
+## 1.3.1
+
+- Changed: Accessories from Helldivers Expanded hide with the body when the camera is close.
+
 ## 1.3.0
 
 - New: Split screen. In missions with 2 to 4 players on one computer in third person, each player gets a view, a HUD and menus. Before, the camera went back to top-down while a second local player was in.
