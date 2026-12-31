@@ -64,7 +64,7 @@ local function moved(gui, dx, dy, fn, ...)
 end
 
 -- The game's Hud makes its guis on "game_world"; while it's made here, they go on the slot's world.
-local function on_world(name, fn, ...)
+function M.on_world(name, fn, ...)
 	local HG = g("HdGui")
 	local init = HG.init
 	return scoped.swap(HG, "init", function(self, world, ...)
@@ -74,11 +74,11 @@ end
 
 function M.open(slot, state)
 	local real = state.hud
-	local hud = on_world(slot.world_name, g("Hud"), state.gui_manager, real.entity_manager, real.mission_manager, real.pad_manager,
+	local hud = M.on_world(slot.world_name, g("Hud"), state.gui_manager, real.entity_manager, real.mission_manager, real.pad_manager,
 		real.patrol_manager, real.world_proxy, real.state_name, real.event_delegate, real.network_session)
 	slot.hud = hud
 	hud.stratagem_can_use_context = real.stratagem_can_use_context
-	if state.generated_level then on_world(slot.world_name, hud.make_map, hud, state.generated_level) end
+	if state.generated_level then M.on_world(slot.world_name, hud.make_map, hud, state.generated_level) end
 	local guis = { hud.hd_gui, hud.hd_gui_dialogue }
 	for i = 1, 4 do guis[#guis + 1] = hud.map_hd_gui[i] end
 	for _, gui in ipairs(guis) do

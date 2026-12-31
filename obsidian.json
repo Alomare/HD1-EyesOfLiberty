@@ -108,6 +108,7 @@
     "src/split_menu.lua",
     "src/split_sound.lua",
     "src/split_fx.lua",
+    "src/split_ship.lua",
     "src/split.lua"
   ],
   "requires": [

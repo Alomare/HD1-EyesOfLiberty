@@ -1350,13 +1350,15 @@ function M.start(env)
 	-- On the ship the game draws the HUD before the camera update (StateMenu.update), so the marks over
 	-- the crew and the terminals were placed for the view of the frame before. While the shoulder view
 	-- is on there, the HUD of the frame is drawn right after the camera update instead.
-	local hud_late, hud_flushing = nil, false
+	-- With split screen on, src/split.lua draws the views' HUDs there and says so in M.hud_now.
+	local hud_late = nil
+	M.hud_now = false
 	-- Another script of the game defines an early Hud with an update of its own, which lua/hud/hud writes
 	-- over: a hook made before that goes with it.
 	obsidian.on_require("lua/hud/hud", function()
 		obsidian.hook("Hud", "update", function(original, self, ...)
 			local cm = g("CameraManager")
-			if not hud_flushing and state.active and type(cm) == "table" and cm.state == "follow_menu" then
+			if not M.hud_now and state.active and type(cm) == "table" and cm.state == "follow_menu" then
 				hud_late = { self = self, args = scoped.pack(...) }
 				return
 			end
@@ -1367,9 +1369,9 @@ function M.start(env)
 		local late = hud_late
 		if not late then return end
 		hud_late = nil
-		hud_flushing = true
+		M.hud_now = true
 		local ok, err = pcall(function() late.self:update(unpack(late.args, 1, late.args.n)) end)
-		hud_flushing = false
+		M.hud_now = false
 		if not ok and not M.warned.hud then
 			M.warned.hud = true
 			env.log("Eyes of Liberty: ship HUD: " .. tostring(err))
