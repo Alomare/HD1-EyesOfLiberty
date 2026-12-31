@@ -99,10 +99,16 @@ function M.open(slot, state)
 	M.with(slot, state, function() slot.menus.screens = { main = g("MenuScreenMain")(state, "game") } end)
 end
 
+function M.shut(slot, state)
+	local m = slot.menus
+	pcall(M.with, slot, state, function() state:pop_menu(m.kept and true or slot.pad) end)
+	slot.menu = false
+end
+
 function M.close(slot, state)
 	local m = slot.menus
 	if not m then return end
-	if slot.menu and state then pcall(M.with, slot, state, function() state:pop_menu(m.kept and true or slot.pad) end) end
+	if slot.menu and state then M.shut(slot, state) end
 	slot.menus, slot.menu = nil, false
 	pcall(function() m.gui_manager:destroy() end)
 end

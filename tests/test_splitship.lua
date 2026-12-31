@@ -61,6 +61,8 @@ local function ready()
 	end
 	function split.slot_of_pad(pad) for _, s in ipairs(split.active) do if s.pad == pad then return s end end end
 	function split.stop(alive) split.on, split.stopped = false, alive for _, s in ipairs(split.active) do s.menu = false end end
+	local real = obsidian.module("src/split")
+	real.hold, split.close_menus = false, real.close_menus
 	ship().start({ VIEW = {}, log = function() end }, split)
 	-- The game's own two, in short.
 	local function show(self, name, params)
@@ -172,9 +174,23 @@ return {
 		eq(split.stopped, true) eq(state.active_screens[1].name, "loadout")
 		done()
 		_, state, split = ready()
+		done()
+	end },
+
+	{ "with a menu open the views stay for the rest of the frame, and the menu for everybody waits", function()
+		local _, state, split = ready()
 		state:show_menu("armory", { user_pad_number = 1 })
+		local armory = split.active[2].menus.active_screens[1]
+		-- What the game does as the loadout starts.
 		state:pop_menu(true)
-		eq(split.stopped, true)
+		eq(armory.left, true) eq(split.active[2].menu, false) eq(split.stopped, nil) eq(ship().waits(), false)
+		state:show_menu("loadout", { seed = 5 })
+		eq(split.stopped, nil) eq(state.active_screens, nil) eq(ship().waits(), true)
+		-- The next frame (src/split.lua: sync).
+		split.stop(true)
+		state.already_created_menu_this_frame = nil
+		eq(ship().show_waiting(state), true) eq(state.active_screens[1].name, "loadout") eq(ship().waits(), false)
+		eq(ship().show_waiting(state), false)
 		done()
 	end },
 

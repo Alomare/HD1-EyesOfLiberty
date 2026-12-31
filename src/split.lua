@@ -26,6 +26,7 @@ M.active = {}           -- the slots of this frame, by view
 M.on = false
 M.state = nil           -- the game state object the views belong to
 M.OVERLAY_LAYER = 50
+M.hold = false          -- menus closed in this frame, so no view may (M.close_menus)
 M.failed = false        -- the state object of a mission where the views could not be made
 
 -- The modules of a copy, in the order main.lua starts them.
@@ -146,6 +147,19 @@ local function open_overlay(slot)
 	slot.overlay, slot.world = vp, proxy:get_world()
 end
 
+-- Closes the menus of these slots. An Armory destroys the world of its preview as it closes, and the game ends when
+-- views of the split go in the same frame: they wait for the next one. True when they have to.
+function M.close_menus(list, state)
+	for _, slot in ipairs(list) do
+		if slot.menu then
+			M.hold = true
+			menu.shut(slot, state)
+			ship.leave(slot, state)
+		end
+	end
+	return M.hold
+end
+
 local function close_slot(slot, state, alive)
 	if slot.art then slot.art.forget() end
 	menu.close(slot, alive and state or nil)
@@ -257,12 +271,19 @@ end
 -- The views as the players of this frame need them. Runs before the game's camera update.
 function M.sync(cm)
 	local humans, state = wanted(cm)
-	if M.on and (not humans or state ~= M.state or cm.viewport ~= M.one) then M.stop(state == M.state or state == nil) end
+	M.hold = false
+	if M.on and (not humans or state ~= M.state or cm.viewport ~= M.one or ship.waits()) then
+		local was, alive = M.state, state == M.state or state == nil
+		if alive and M.close_menus(M.active, was) then return end
+		M.stop(alive)
+		if ship.show_waiting(was) then return end
+	end
 	if not humans then return end
 	if not M.on then start(cm, state) end
 	local was = {}
 	for k, slot in ipairs(M.active) do was[k] = slot.player end
 	local seats = layout.seats(humans, was)
+	if M.close_menus({ unpack(M.active, #seats + 1) }, state) then return end
 	for k = #M.active, #seats + 1, -1 do
 		close_slot(M.active[k], state, true)
 		M.active[k] = nil
@@ -336,7 +357,10 @@ function M.start(e)
 			M.failed = env.api.game.state()
 			if M.on then M.stop(true) end
 		end
-		if not M.on then return original(self, dt, ...) end
+		if not M.on or M.hold then
+			M.hud_late = nil
+			return original(self, dt, ...)
+		end
 		for k = 2, #M.active do M.active[k].camera.before() end
 		local r = scoped.pack(original(self, dt, ...))
 		-- The game's rules about the edges of the screen measure the whole window (src/frustum.lua).

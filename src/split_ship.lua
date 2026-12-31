@@ -16,7 +16,7 @@ local g = function(name) return rawget(_G, name) end
 local split = nil       -- src/split.lua
 local world = nil       -- what the ship had before: open, close
 local dirty = false     -- a menu opened or closed, so who has the input is due (M.settle)
-local later = nil       -- a menu for everybody asked for by a slot's menu
+local later = nil       -- a menu for everybody, which waits until the views are gone
 
 M.MAP = "campaign"
 -- The screens a player has alone, by the game's names, and their classes (StateMenu.on_enter).
@@ -202,14 +202,18 @@ function M.update(state, dt, input)
 			end
 		end
 	end
-	if later then
-		local call = later
-		later = nil
-		split.stop(true)
-		state:show_menu(call[1], call[2])
-		return
-	end
+	if later then split.close_menus(split.active, state) return end
 	if dirty then M.settle(state) end
+end
+
+function M.waits() return later ~= nil end
+
+-- After split screen ended: the menu that waited for it. True when there was one.
+function M.show_waiting(state)
+	local call = later
+	later = nil
+	if call then state:show_menu(call[1], call[2]) end
+	return call ~= nil
 end
 
 -- The blur behind an open menu, in the view of that menu only. The views are seen through one shading environment, and
@@ -265,7 +269,7 @@ end
 -- After the slots are closed.
 function M.close(state)
 	local had = world
-	world, later = nil, nil
+	world = nil
 	place_map(state, nil)
 	if not had then return end
 	state.gui_manager = had.gui
@@ -309,6 +313,7 @@ function M.start(env, of)
 		end
 		local slot = type(params) == "table" and split.slot_of_pad(params.user_pad_number)
 		if not slot or not (name == M.MAP or M.OWN[name]) then
+			if split.close_menus(split.active, self) then later = { name, params } return end
 			split.stop(true)
 			return original(self, name, params, ...)
 		end
@@ -333,6 +338,8 @@ function M.start(env, of)
 			return scoped.swap(_G, "TextChat", no_chat, original, self, all, ...)
 		end
 		if all then
+			later = nil
+			if split.close_menus(split.active, self) then return M.settle(self) end
 			split.stop(true)
 			return original(self, all, ...)
 		end
