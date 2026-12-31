@@ -5,7 +5,6 @@ New, changed, fixed or removed features, one line each, brief and direct. The se
 ## 1.3.1
 
 - New: Split screen on the ship. With 2 to 4 players on one computer in third person, each player gets a view, a HUD and menus there too, and can use a terminal while others use another. Before, those players shared the top-down camera on the ship.
-- Changed: Accessories from Freedom Reloaded hide with the body when the camera is close.
 - Fixed: While carrying an artillery shell, the compass pointed to the bunker. Now it points to the artillery cannon.
 - Changed: Below 0.5, Reduce fog now thins fog much faster than before. At 0.1, about a hundredth of the fog is left, instead of a tenth.
 - Changed: In split screen, pause menus are larger than before and use the width of each view.
