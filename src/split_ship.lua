@@ -19,7 +19,6 @@ local dirty = false     -- a menu opened or closed, so who has the input is due 
 local later = nil       -- a menu for everybody asked for by a slot's menu
 
 M.MAP = "campaign"
-M.MAP_LAYER = 10        -- over the views, under what is drawn over them
 -- The screens a player has alone, by the game's names, and their classes (StateMenu.on_enter).
 M.OWN = { main = "MenuScreenMain", armory = "MenuScreenArmory", encyclopedia = "MenuScreenEncyclopedia", how_to_play = "MenuScreenHowToPlay",
 	training = "MenuScreenTraining", training_manual = "MenuScreenTrainingManualSeed", provinggrounds = "MenuScreenProvingGrounds",
@@ -82,21 +81,31 @@ local function has_map(slot)
 	return false
 end
 
--- The map's viewport in the view of a slot, or back over the window.
+-- The map's viewport in the view of a slot, or back over the window. The game's template for it wipes the whole
+-- picture, so it can only be the first one drawn: in view 1. In another view the map is seen through the template of
+-- those views, with the camera and the rest as they are.
 local map_was = nil
 local function place_map(state, slot)
 	local vp = state.campaign_viewport
+	local App = g("Application")
 	if slot then
 		if not map_was then
-			map_was = { vp.minimum_aspect, vp.maximum_aspect, vp.layer }
+			map_was = { vp.minimum_aspect, vp.maximum_aspect, vp.layer, vp.viewport }
 			vp:limit_aspect_ratio(-1, -1)
-			vp:set_layer(M.MAP_LAYER)
+			vp:set_layer(state.viewport:get_layer() + slot.k - 1)
+			if slot.k > 1 then
+				map_was[5] = App.create_viewport(state.campaign_world_proxy:get_world(), split.TEMPLATE)
+				vp.viewport = map_was[5]
+			end
 		end
 		split.set_rect(vp, split.rects[slot.k])
 	elseif map_was then
-		vp:limit_aspect_ratio(map_was[1], map_was[2])
-		vp:set_layer(map_was[3])
+		local was = map_was
 		map_was = nil
+		vp.viewport = was[4]
+		if was[5] then App.destroy_viewport(state.campaign_world_proxy:get_world(), was[5]) end
+		vp:limit_aspect_ratio(was[1], was[2])
+		vp:set_layer(was[3])
 		vp:set_rect(0, 0, 1, 1)
 	end
 end

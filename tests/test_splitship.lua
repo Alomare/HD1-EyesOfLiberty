@@ -42,14 +42,17 @@ local function ready()
 	local function person(unit) return { player_go = { exists = function() return true end, owned = function() return true end, get = function() return unit end } } end
 	local function hides() return { hide = function(self) self.hidden = true end, show = function(self) self.hidden = false end } end
 	local state = { MENU_STATE_INVALID = 0, MENU_STATE_COUNTDOWN = 1, MENU_STATE_BRIEFING = 2, MENU_STATE_HOST_IN_CAMPAIGN = 6, menu_state = 0,
-		gui_manager = "whole", viewport = "one", hud = hides(), screens = { campaign = screen("campaign")(), loadout = screen("loadout")() },
+		gui_manager = "whole", viewport = { get_layer = function() return 2 end }, hud = hides(), screens = { campaign = screen("campaign")(), loadout = screen("loadout")() },
 		menu_space_manager = hides(), galactic_event_manager = hides(), text_chat = { get_state = function() error("the shared chat") end },
 		players = { person("u1"), person("u2") }, menu_input_interface_name = "menu", menu_input_interface_name_keyboard_mouse = "menu_kbm",
-		campaign_gui_manager = "map gui", campaign_world_proxy = {}, timpani_world = "ship sound",
+		campaign_gui_manager = "map gui", campaign_world_proxy = { get_world = function() return "map world" end }, timpani_world = "ship sound",
 		world_proxy = { set_active = function(_, on) calls.ship_active = on end, is_active = function() return true end, get_name = function(self) return self.name end, name = "game_world" } }
-	state.campaign_viewport = { minimum_aspect = 1.2, maximum_aspect = 2, layer = 1, limit_aspect_ratio = function(self, a, b) self.minimum_aspect, self.maximum_aspect = a, b end,
+	calls.made = {}
+	_G.Application.create_viewport = function(world, template) calls.made[#calls.made + 1] = template .. " in " .. world return template end
+	_G.Application.destroy_viewport = function(_, vp) calls.gone = vp end
+	state.campaign_viewport = { viewport = "default", minimum_aspect = 1.2, maximum_aspect = 2, layer = 1, limit_aspect_ratio = function(self, a, b) self.minimum_aspect, self.maximum_aspect = a, b end,
 		set_layer = function(self, l) self.layer = l end, set_rect = function(self, ...) self.rect = { ... } end }
-	local split = { on = true, state = state, active = {}, rects = { "left", "right" }, set_rect = function(vp, r) vp.at = r end }
+	local split = { TEMPLATE = "eol_split", on = true, state = state, active = {}, rects = { "left", "right" }, set_rect = function(vp, r) vp.at = r end }
 	for k, pad in ipairs({ 99, 1 }) do
 		local slot = { k = k, on = true, menu = false, pad = pad, record = state.players[k], overlay = "over" .. k, hud = hides() }
 		slot.menus = { gui_manager = "gui" .. k }
@@ -114,7 +117,7 @@ return {
 		ship().update(state, 0.1, {})
 		eq(calls.fit, "menu_screen_armory in over2", "in the room of the view")
 		eq(one.menus.active_screens[1].saw, "gui1") eq(two.menus.active_screens[1].saw, "gui2")
-		eq(state.gui_manager, "whole") eq(state.viewport, "one")
+		eq(state.gui_manager, "whole") eq(state.viewport:get_layer(), 2)
 		done()
 	end },
 
@@ -180,6 +183,7 @@ return {
 		state:show_menu("campaign", { user_pad_number = 1 })
 		local two = split.active[2]
 		eq(two.map, true) eq(state.campaign_viewport.at, "right") eq(state.campaign_viewport.minimum_aspect, -1)
+		eq(state.campaign_viewport.viewport, "eol_split", "one that wipes nothing") eq(calls.made[1], "eol_split in map world") eq(state.campaign_viewport.layer, 3)
 		eq(calls.ship_active, nil, "the ship's world stays on")
 		for _, c in ipairs(calls) do assert(c[1] ~= "pause", "the ship's sound stays") end
 		state:show_menu("campaign", { user_pad_number = 99 })
@@ -191,6 +195,11 @@ return {
 		ship().update(state, 0.1, {})
 		eq(state.screens.campaign.at_gui, "map gui")
 		eq(two.map, false) eq(state.campaign_viewport.minimum_aspect, 1.2) eq(state.campaign_viewport.layer, 1)
+		eq(state.campaign_viewport.viewport, "default") eq(calls.gone, "eol_split")
+		-- In view 1 it is the first drawn, with the template that wipes the picture for all.
+		state.already_created_menu_this_frame = nil
+		state:show_menu("campaign", { user_pad_number = 99 })
+		eq(state.campaign_viewport.viewport, "default") eq(state.campaign_viewport.layer, 2) eq(#calls.made, 1)
 		done()
 	end },
 
