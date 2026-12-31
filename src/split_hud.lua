@@ -334,6 +334,11 @@ function M.start(env)
 		if M.drawing and M.drawing.k > 1 then dt = 0 end
 		return original(self, dt, ...)
 	end, V)
+	-- The button to press to get up grows and shrinks at one pace, however many views draw it.
+	obsidian.hook("CharacterComponent", "draw_ui", function(original, self, what, gui, dt, ...)
+		if M.drawing and M.drawing.k > 1 then dt = 0 end
+		return original(self, what, gui, dt, ...)
+	end, V)
 	-- The line of what a player can pick up or use shows in the view of the player beside it, and fades
 	-- there on its own.
 	local FADE = { "interactable_fade_alpha", "previous_interacting_character_unit", "icon_size_multiplier" }

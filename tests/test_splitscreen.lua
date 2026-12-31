@@ -98,6 +98,67 @@ return {
 		near(l.hud(1920, 540, W, H, 1, 0.9).x, 0, "the margin of the card stays")
 	end },
 
+	{ "a menu takes the room of the view: narrow lists come near the size alone, and the buttons stay in", function()
+		local l = layout()
+		local solo = H / 720
+		for _, v in ipairs({ { 960, 1080 }, { 1920, 540 }, { 960, 540 }, { 480, 1080 }, { 1920, 1080 } }) do
+			local w, h = v[1], v[2]
+			for _, wide in ipairs({ true, false }) do
+				local s, left = l.menu(w, h, wide, solo)
+				assert(s >= math.min(w / 1280, h / 720) and s <= solo + 1e-9, "never smaller than the game has it, never larger than alone")
+				assert((wide and l.MENU_WIDE or l.MENU_NARROW) * s <= w + 1e-6, "fits across")
+				assert(-left * s <= w / 2, "the buttons start in the view")
+				assert(left >= -544, "and never farther out than the game has them")
+			end
+		end
+		assert(l.menu(960, 1080, false, solo) >= 0.8 * solo, "the pause menu side by side")
+		eq(select(2, l.menu(1920, 1080, true, solo)), -544, "alone: the game's place")
+	end },
+
+	{ "a controller input of a key goes to the player whose controller pressed it", function()
+		local base = obsidian.module("src/slot")
+		local got = {}
+		base.obsidian.keybind("ping", function() got[#got + 1] = 1 end)
+		local two, three = base.new(2), base.new(3)
+		two.obsidian.keybind("ping", function() got[#got + 1] = 2 end)
+		three.obsidian.keybind("ping", function() got[#got + 1] = 3 end)
+		local pressed = { [1] = nil, [2] = nil, [3] = nil }
+		_G.PadManager = { get_pad = function(_, n) return n ~= 99 and { any_pressed = function() return pressed[n] end } or nil end }
+		_G.KEYBOARD_MOUSE_PAD_NUMBER = 99
+		base.on, base.pad, two.on, two.pad, three.on, three.pad = true, 1, true, 99, true, 3
+		base.shared.keyboard, base.shared.slots = two, { base, two, three }
+		pressed[3] = 7
+		KEYS.ping.fn("pad")
+		pressed[3], pressed[1] = nil, 7
+		KEYS.ping.fn("pad")
+		KEYS.ping.fn("key")
+		pressed[1] = nil
+		KEYS.ping.fn("pad")
+		base.shared.keyboard, base.shared.slots, base.on, base.pad = nil, nil, false, nil
+		eq(table.concat(got, " "), "3 1 2 1", "the third, the first, the keyboard's, and the first when nobody's shows")
+	end },
+
+	{ "the sound is heard from every view, and from one again after", function()
+		local sound = obsidian.module("src/split_sound")
+		local calls = {}
+		_G.TimpaniWorld = { LISTENER_3D = "3d",
+			set_listeners = function(w, ...) calls[#calls + 1] = "listeners " .. table.concat({ ... }, " ") end,
+			set_listener_mode = function(w, i, m) calls[#calls + 1] = "mode " .. i .. " " .. m end,
+			set_listener = function(w, i, pose) calls[#calls + 1] = "at " .. i .. " " .. pose end }
+		sound.views("world", { "a", "b", "c" })
+		eq(table.concat(calls, ", "), "mode 1 3d, mode 2 3d, listeners 0 1 2, at 1 b, at 2 c", "the first is the camera's own")
+		calls = {}
+		sound.views("world", { "a", "b", "c" })
+		eq(table.concat(calls, ", "), "at 1 b, at 2 c", "set up once")
+		calls = {}
+		sound.views("world", { "a", "b" })
+		eq(calls[1], "listeners 0 1", "one left")
+		calls = {}
+		sound.stop() sound.stop()
+		eq(table.concat(calls, ", "), "listeners 0", "back to one, once")
+		_G.TimpaniWorld = nil
+	end },
+
 	{ "each pull of the trigger with nothing to fire counts once", function()
 		local dry, t = obsidian.module("src/ammobar").dry, {}
 		eq(dry(t, true, false), false, "the last round")
@@ -136,6 +197,34 @@ return {
 		eq(fn(function(x) return x end, 5), 5) eq(ran, 0, "off")
 		slot.on = true
 		eq(fn(function(x) return x end, 5), 5) eq(ran, 1, "on")
+	end },
+
+	{ "the effects on the camera are in every view, and leave with the game's", function()
+		local fx = obsidian.module("src/split_fx")
+		local E = dofile("tests/engine.lua")
+		local e = E.install()
+		e.units.cam2 = { position = { x = 3, y = 0, z = 0 } }
+		local made, stopped, linked = {}, {}, {}
+		World.create_particles = function(w, path) made[#made + 1] = w .. " " .. path return "fx" .. #made end
+		World.stop_spawning_particles = function(_, id) stopped[#stopped + 1] = id end
+		local view = { camera_unit = "cam2", window = function() return 960, 1080 end }
+		local two = { k = 2, view = view, view_proxy = { get_world = function() return "level" end }, cm = { camera_particles = {} },
+			camera = { particles = {}, link_particle = function(_, name) linked[#linked + 1] = name end } }
+		local cm = { camera_particles = { rain = 7, alarm = 8 } }
+		local one = { particles = { rain = { effect = "fx/rain" }, alarm = { effect = "fx/alarm", stretch = true, alarm = true }, old = { effect = "fx/old" } } }
+		for _ = 1, 3 do fx.follow(cm, one, { {}, two }) end
+		table.sort(made) table.sort(linked)
+		eq(table.concat(made, ", "), "level fx/alarm, level fx/rain", "one copy each, none of one that is over")
+		eq(table.concat(linked, " "), "alarm rain")
+		eq(two.camera.particles.rain.aspect, 1) eq(two.camera.particles.alarm.alarm, true)
+		eq(math.abs(two.camera.particles.alarm.aspect - 0.5) < 1e-4, true, "stretched to the view")
+		local rain = two.cm.camera_particles.rain
+		cm.camera_particles.rain = nil
+		for _ = 1, 2 do fx.follow(cm, one, { {}, two }) end
+		eq(#stopped, 1) eq(stopped[1], rain) eq(two.camera.particles.rain, nil) eq(two.cm.camera_particles.alarm ~= nil, true)
+		fx.forget(two)
+		eq(next(two.camera.particles), nil)
+		E.remove()
 	end },
 
 	{ "a key goes to the player with the keyboard", function()

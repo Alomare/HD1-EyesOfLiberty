@@ -46,6 +46,18 @@ function M.shrink(k, n)
 	return M.SMALL
 end
 
+-- How the game's menus sit in a view of w by h pixels: the scale, and where the row of buttons starts, in layout
+-- units from the middle. The game fits 1280 by 720 in, which left the menu half its size in a view half as wide.
+-- What a menu draws is less: MENU_WIDE across for the pages with panels, MENU_NARROW for the lists (the
+-- pause menu, the options), and MENU_TALL, as nothing is in the 86 units over and under them. solo: the scale
+-- of a menu over the whole window, never passed.
+M.MENU_WIDE, M.MENU_NARROW, M.MENU_TALL, M.BUTTONS = 1112, 740, 610, 544
+function M.menu(w, h, wide, solo)
+	local across = wide and M.MENU_WIDE or M.MENU_NARROW
+	local s = math.min(w / across, h / M.MENU_TALL, solo or math.huge)
+	return s, -math.min(M.BUTTONS, w / s / 2 - 12)
+end
+
 -- The bars between the views, in pixels of the window: { x, y, w, h } from the bottom left. What no view
 -- covers keeps the picture of an older frame, so they are painted.
 function M.bars(rects, W, H)

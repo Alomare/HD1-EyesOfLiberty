@@ -21,7 +21,7 @@
 --   menu     true while this player has a menu open
 --   hud      the slot's Hud, the only one the slot's Hud hooks run for
 --   shared   one table for all slots: pings (a counter), ping_to (who hears of a local ping), view_held (the Helldiver whose view another mod holds still), keyboard
---            (the slot with the mouse and keyboard), whole (the overlay world over the whole window),
+--            (the slot with the mouse and keyboard), slots (the slots in use, by view), whole (the overlay world over the whole window),
 --            claimed_by (id of a mod that draws the crosshair of every view)
 local M = {}
 
@@ -84,17 +84,35 @@ M.k = 1
 M.keys = {}
 M.shared = { pings = 0, ping_to = {} }
 M.g = getter(M)
+
+-- Whose controller pressed a button this frame, in split screen: the loader says only that one did. nil
+-- when none of them did.
+function M.pad_slot()
+	local pads = rawget(_G, "PadManager")
+	for _, slot in ipairs(M.shared.slots or {}) do
+		if slot.on and slot.pad ~= nil and slot.pad ~= rawget(_G, "KEYBOARD_MOUSE_PAD_NUMBER") then
+			local ok, pressed = pcall(function()
+				local pad = pads:get_pad(slot.pad)
+				return pad and pad.any_pressed()
+			end)
+			if ok and pressed then return slot end
+		end
+	end
+	return nil
+end
+
 local own = {
 	hook = function(target, method, fn, opts) return base.hook(target, method, hud_only(M, target, fn), opts) end,
 	-- A key works for the player with the mouse and keyboard: another slot's while split screen gives it
 	-- the keyboard. The view key changes the camera for everybody.
 	keybind = function(id, fn, opts)
 		M.keys[id] = fn
-		return base.keybind(id, function(...)
+		return base.keybind(id, function(device, ...)
 			local to = M.shared.keyboard
+			if device == "pad" then to = M.pad_slot() end
 			local theirs = id ~= "toggle_view" and to and to.keys[id]
-			if theirs then return theirs(...) end
-			return fn(...)
+			if theirs then return theirs(device, ...) end
+			return fn(device, ...)
 		end, opts)
 	end,
 }

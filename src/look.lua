@@ -7,7 +7,8 @@
 --                   1 / (end - start) of fog_depth_range, from the start on (an exponential fog, which
 --                   also thins with height at the same rate). So the start stays and the span from
 --                   start to end is 1 / the multiplier times as long. 1 leaves the game's fog, 0 pushes
---                   it past anything drawn (Photo Mode's None).
+--                   it past anything drawn (Photo Mode's None). Below a half the fog goes faster than
+--                   the slider, to a hundredth at 0.1 (M.thin): a tenth still covered a map a kilometre wide.
 --                   The same shader turns the fog toward sun_color * fog_sun_blend.z where the view
 --                   faces the sun, by fog_sun_blend.x * dot(view, sun) ^ fog_sun_blend.y. Planets tune
 --                   that for a camera looking down; looking along the ground at the sun, that colour
@@ -28,6 +29,8 @@ M.FOG_LEAST = 0.1             -- the thinnest Reduce fog above none: a tenth
 M.NO_FOG = { 5000, 5001 }     -- Reduce fog 0: fog that starts past anything the camera draws
 M.SUN_CAP = 1.5               -- the sun side of the fog at most this times as bright as the fog colour
 M.FOG_DEFAULT = 0.5
+M.FOG_BEND = 0.5              -- below this the fog thins faster than the slider
+M.FOG_THIN = 0.01             -- of the fog left at FOG_LEAST
 -- Photo Mode keeps 6 m sharp around a player about 12 m off; with the shoulder camera 3 m off, that
 -- left nothing nearer than 9 m blurred, and the option looked like it did nothing.
 M.DOF_BLUR = 1                -- the strongest blur Photo Mode offers
@@ -42,6 +45,14 @@ M.KIND = { fog_depth_range = "vector2", fog_sun_blend = "vector3", dof_amount = 
 
 local function g(name) return rawget(_G, name) end
 
+-- How much of the fog's density Reduce fog m leaves (above 0, up to 1).
+function M.thin(m)
+	m = math.max(M.FOG_LEAST, m)
+	if m >= M.FOG_BEND then return m end
+	local power = math.log(M.FOG_THIN / M.FOG_BEND) / math.log(M.FOG_LEAST / M.FOG_BEND)
+	return M.FOG_BEND * (m / M.FOG_BEND) ^ power
+end
+
 -- What the options ask of the shading now, by name: a value, or false for the planet's own.
 -- o: fog (Reduce fog, 0 to 1), planet_fog (fog_depth_range), planet_sun (fog_sun_blend, sun_color and
 -- fog_color of the planet, each nil when unknown), dof ("game", "off" or "helldiver"), focus (metres to the Helldiver, nil when unknown).
@@ -53,7 +64,7 @@ function M.wanted(o)
 	if m <= 0 then
 		out.fog_depth_range = { M.NO_FOG[1], M.NO_FOG[2] }
 	elseif m < 1 then
-		m = math.max(M.FOG_LEAST, m)
+		m = M.thin(m)
 		if planet then
 			out.fog_depth_range = { planet[1], planet[1] + (planet[2] - planet[1]) / m }
 		end

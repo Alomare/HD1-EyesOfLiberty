@@ -506,7 +506,8 @@ end
 -- from the flow callback camera_particles_start). The game links each to the camera unit once, sized
 -- for its own top-down field of view; under the wider shoulder view it covers only the middle of the
 -- screen. While the shoulder view draws, each is linked again, widened by how much wider the view is.
--- name -> { aspect = the game's own x stretch, scale = the scale it was linked at }
+-- name -> { aspect = the game's own x stretch, scale = the scale it was linked at, effect and stretch as
+-- the game asked for it }. A view past the first has the copies of src/split_fx.lua here.
 M.particles = {}
 -- How far past the edges of the screen the widened ones reach. 1 draws them as the game draws them in
 -- the top-down view (an alarm's red frame sits just inside the edges there too); 1.5 put the alarm's
@@ -552,14 +553,15 @@ local function relink(cm, name, info, scale)
 	info.scale = scale
 end
 
+-- Links an effect to the camera as the game does (src/split_fx.lua, for the copies of the other views).
+function M.link_particle(cm, name) relink(cm, name, M.particles[name], 1) end
+
 -- Each frame of the shoulder view: view_fov in radians. scale 1 puts them back as the game had them.
 -- With M.hide_alarm (the Alarm effect option, src/alarm.lua), the game's alarm overlay is linked at a
 -- scale of nothing while the shoulder view draws, as the mod draws its own; the top-down view (view_fov
 -- nil) puts it back.
 M.hide_alarm = false
 function M.fit_particles(cm, view_fov)
-	-- The game links them to the main player's camera.
-	if slot.k > 1 then return end
 	local wide = view_fov and M.particle_scale(view_fov, cm.fov) * M.PARTICLE_MARGIN or 1
 	for name, info in pairs(M.particles) do
 		local scale = (view_fov and info.alarm and M.hide_alarm) and 0 or wide
@@ -1202,7 +1204,7 @@ function M.start(env)
 				local ok, w, h = pcall(function() return self.viewport:window() end)
 				if ok and type(w) == "number" and type(h) == "number" and h > 0 then aspect = (w / h) / 1.777778 end
 			end
-			M.particles[name] = { aspect = aspect, scale = 1, alarm = type(effect) == "string" and effect:find("alarm", 1, true) ~= nil }
+			M.particles[name] = { aspect = aspect, scale = 1, effect = effect, stretch = stretch, alarm = type(effect) == "string" and effect:find("alarm", 1, true) ~= nil }
 		end
 		return unpack(r, 1, r.n)
 	end, env.VIEW)

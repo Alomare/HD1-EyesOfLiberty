@@ -3,6 +3,7 @@
 -- the slot's stand there, and the game's come back after. So the game's menu code runs as it is, and what
 -- it writes on the state (leave the mission, go to the ship) stays there.
 local scoped = obsidian.module("src/scoped")
+local layout = obsidian.module("src/split_layout")
 local M = {}
 
 local g = function(name) return rawget(_G, name) end
@@ -46,6 +47,26 @@ function M.make_gui(world_name, state)
 	-- The overlay world has no sound: a menu clicks in the mission's.
 	gm.timpani_world = state.gui_manager.timpani_world
 	return gm
+end
+
+-- The open page of a menu takes the room of the view (split_layout.menu).
+local NARROW = { options = true, are_you_sure = true, are_you_sure_player = true }
+function M.fit(m, view)
+	local screen, gm = m.active_screen, m.gui_manager
+	if not (screen and view) then return end
+	local w, h = view:window()
+	local W, H = g("Application").resolution()
+	local stack = screen.state_stack
+	local page = type(stack) == "table" and stack[#stack] or screen
+	local wide = screen.states == nil
+	if page ~= screen then
+		wide = true
+		for name in pairs(NARROW) do if screen.states[name] == page then wide = false end end
+	end
+	local scale, left = layout.menu(w, h, wide, math.min(W / 1280, H / 720))
+	gm.w_scale, gm.h_scale = scale, scale
+	local at = page.center_layout_offset
+	if at and not wide then at.x = left end
 end
 
 -- The gui manager and the menu of a slot.
@@ -107,6 +128,7 @@ function M.update(slot, state, dt, input)
 	if not m then return end
 	tell_players(m, state)
 	if not m.active_screen then return end
+	M.fit(m, slot.overlay)
 	M.with(slot, state, function()
 		state.active_screen:update(dt, 300)
 		if state.active_screen then state.active_screen:handle_input(input) end

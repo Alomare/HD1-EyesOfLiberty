@@ -13,6 +13,8 @@ local layout = obsidian.module("src/split_layout")
 local hud = obsidian.module("src/split_hud")
 local menu = obsidian.module("src/split_menu")
 local scoped = obsidian.module("src/scoped")
+local sound = obsidian.module("src/split_sound")
+local fx = obsidian.module("src/split_fx")
 local M = {}
 
 local g = function(name) return rawget(_G, name) end
@@ -111,7 +113,7 @@ local function open_view(slot, cm)
 	vp.layer = one.layer + slot.k - 1
 	local observer = nil
 	if cm.scatter_system then observer = g("ScatterSystem").make_observer(cm.scatter_system, g("Vector3").zero()) end
-	slot.cm = setmetatable({ viewport = vp, observer_id = observer }, { __index = cm })
+	slot.cm = setmetatable({ viewport = vp, observer_id = observer, camera_particles = {} }, { __index = cm })
 end
 
 -- The settings the game changes on its viewport, on this one too: the same shading environment, blended
@@ -142,6 +144,7 @@ local function close_slot(slot, state, alive)
 	if slot.art then slot.art.forget() end
 	menu.close(slot, alive and state or nil)
 	hud.close(slot, state)
+	fx.forget(slot)
 	if slot.camera and slot.k > 1 and slot.cm then pcall(slot.camera.release, slot.env, slot.cm) end
 	if slot.view then
 		local vp, proxy = slot.view, slot.view_proxy
@@ -172,7 +175,8 @@ function M.stop(alive)
 	if not M.on then return end
 	local state, list = M.state, M.active
 	M.on, M.state, M.active, M.rects_key = false, nil, {}, nil
-	base.shared.keyboard = nil
+	base.shared.keyboard, base.shared.slots = nil, nil
+	pcall(sound.stop, alive)
 	env.others = nil
 	hud.guard(false)
 	for i = #list, 1, -1 do
@@ -280,12 +284,24 @@ function M.sync(cm)
 			others[#others + 1] = slot.env
 		end
 	end
-	base.shared.keyboard = keyboard and M.active[mouse] or nil
+	base.shared.keyboard, base.shared.slots = keyboard and M.active[mouse] or nil, M.active
 	env.others = others
 	place_views(cm.viewport)
 	for k, slot in ipairs(M.active) do
 		if k > 1 and not slot.view:is_active() then slot.view:set_active(true) end
 	end
+end
+
+-- Each view hears what is around it.
+local poses = {}
+local function listen(cm)
+	local C = g("Camera")
+	for k = #poses, #M.active + 1, -1 do poses[k] = nil end
+	for k, slot in ipairs(M.active) do
+		local cam = slot.cm.viewport:get_camera()
+		poses[k] = k == 1 or C.local_pose(cam)
+	end
+	sound.views(cm.timpani_world, poses)
 end
 
 function M.slot_of_pad(pad)
@@ -313,10 +329,14 @@ function M.start(e)
 		local r = scoped.pack(original(self, dt, ...))
 		-- The game's rules about the edges of the screen measure the whole window (src/frustum.lua).
 		self.screen_resolution.width, self.screen_resolution.height = g("Application").resolution()
+		local shown, why = pcall(fx.follow, self, env.camera, M.active)
+		if not shown then hud.report("effects", why) end
 		for k = 2, #M.active do
 			local slot = M.active[k]
 			slot.camera.after(slot.env, slot.cm, dt, true)
 		end
+		local heard, err = pcall(listen, self)
+		if not heard then hud.report("sound", err) end
 		return unpack(r, 1, r.n)
 	end, V)
 

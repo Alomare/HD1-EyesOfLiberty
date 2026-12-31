@@ -14,4 +14,8 @@
 - The engine counts a viewport's rows from the top, the game and this mod from the bottom (`set_rect` in `src/split.lua`).
 - HUD, menus and art of a view draw in an overlay world. The game's Hud keeps its place for the components, and draws nothing while the screen is split.
 - `Hud.update` is hooked through `obsidian.on_require("lua/hud/hud")`: another script defines an early Hud whose `update` is written over, and a hook made on it goes with it.
+- `slot.shared.slots` lists the slots in use. The loader's `obsidian.keybind` says only "key" or "pad", so `slot.pad_slot()` finds the player of a pad press by whose pad has a button down.
+- Sound: `src/split_sound.lua` gives the sound world one listener per view (`TimpaniWorld.set_listeners` takes the listener numbers one after the other) and gives back one at the end. Measured in the game by loopback: two listeners at one place are no louder than one.
+- Effects on the camera (weather, alarm): the game hangs them on its camera, `src/split_fx.lua` puts a copy on each other view's.
+- Menus: `split_menu.fit` sets the scale and the left edge of the open page each frame (`split_layout.menu`); narrow pages are in `NARROW`.
 - Tests: `tests/test_splitscreen.lua`. In the game: `internal/testing/probes/sp.lua` adds players without controllers.

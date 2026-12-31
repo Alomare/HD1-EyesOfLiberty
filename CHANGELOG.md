@@ -6,6 +6,12 @@ New, changed, fixed or removed features, one line each, brief and direct. The se
 
 - Changed: Accessories from Freedom Reloaded hide with the body when the camera is close.
 - Fixed: While carrying an artillery shell, the compass pointed to the bunker. Now it points to the artillery cannon.
+- Changed: Below 0.5, Reduce fog now thins fog much faster than before. At 0.1, about a hundredth of the fog is left, instead of a tenth.
+- Changed: In split screen, pause menus are larger than before and use the width of each view.
+- Fixed: In split screen, controller inputs set in Obsidian worked for player 1 or the keyboard player only. Now they work for the player who presses them, pings included.
+- Fixed: In split screen, sounds were heard from the view of player 1 only. Now sounds around every player are heard.
+- Fixed: In split screen, rain, snow, wind and embers showed in the first view only. Now they show in every view, as does the alarm effect of the game when the Alarm effect option is off.
+- Fixed: In split screen, the button prompt for getting up pulsed faster with each added view.
 
 ## 1.3.0
 

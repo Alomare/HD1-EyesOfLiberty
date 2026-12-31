@@ -50,10 +50,16 @@ return {
 		local l = look()
 		local w = l.wanted({ fog = 0.1, planet_fog = { 20, 120 }, dof = "off" })
 		eq(w.fog_depth_range[1], 20, "the fog starts where it did")
-		eq(w.fog_depth_range[2], 1020, "and thickens a tenth as fast: the span ten times as long")
-		near(l.wanted({ fog = 0.2, planet_fog = { 20, 120 } }).fog_depth_range[2], 520, "0.2: five times slower")
+		near(w.fog_depth_range[2], 10020, "0.1 leaves a hundredth of the fog, for maps a kilometre wide")
+		near(l.wanted({ fog = 0.7, planet_fog = { 20, 120 } }).fog_depth_range[2], 20 + 100 / 0.7, "from a half up, as set")
+		local before = 0
+		for i = 1, 9 do
+			local thin = l.thin(i / 10)
+			assert(thin > before and thin <= i / 10 + 1e-9, "each step has more fog than the last, and none more than it says")
+			before = thin
+		end
 		eq(l.wanted({ fog = 1, planet_fog = { 20, 120 } }).fog_depth_range, false, "1: the game's fog")
-		near(l.wanted({ fog = 0.01, planet_fog = { 20, 120 } }).fog_depth_range[2], 1020, "above none, never below a tenth")
+		near(l.wanted({ fog = 0.01, planet_fog = { 20, 120 } }).fog_depth_range[2], 10020, "above none, never below a tenth of the slider")
 		local none = l.wanted({ fog = 0, planet_fog = { 20, 120 } })
 		eq(none.fog_depth_range[1], l.NO_FOG[1], "0: no fog") eq(none.fog_sun_blend, false)
 		eq(l.wanted({ fog = 0 }).fog_depth_range[1], l.NO_FOG[1], "no fog without reading the planet")
