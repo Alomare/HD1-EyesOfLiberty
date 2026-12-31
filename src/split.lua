@@ -344,6 +344,10 @@ end
 
 function M.start(e)
 	env = e
+	-- Whether the views come back after a menu for everybody.
+	function env.splits()
+		return not env.off and env.config.get("split_screen") ~= false and M.has_template() and (not M.failed or M.failed ~= env.api.game.state())
+	end
 	if not (env.api and env.api.game and env.api.game.avatar) then return end
 	local V = env.VIEW
 	base.env = env

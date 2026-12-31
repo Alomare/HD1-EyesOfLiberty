@@ -864,15 +864,17 @@ function M.drive(env, cm, dt)
 			obsidian.toast("Eyes of Liberty stays off: Third Person Camera is installed.", 8)
 			env.log("Third Person Camera found (HD2CAM_OVERLAY); staying off")
 		elseif why == "shared" and M.last_why ~= "shared" then
-			-- Players on one computer share one screen, which only the top-down camera can show.
-			obsidian.toast(M.SHARED_TEXT, 8)
+			-- Players on one computer share one screen, which only the top-down camera can show. With split screen it
+			-- is for the length of a menu for everybody, and needs no word.
+			M.told_shared = not (env.splits and env.splits())
+			if M.told_shared then obsidian.toast(M.SHARED_TEXT, 8) end
 			env.log("Eyes of Liberty: off while players share this computer")
 		end
 		M.last_why = why
 		M.release(env, cm)
 		return false
 	end
-	if M.last_why == "shared" then obsidian.toast(M.BACK_TEXT, 4) end
+	if M.last_why == "shared" and M.told_shared then obsidian.toast(M.BACK_TEXT, 4) end
 	M.last_why = nil
 	local input = M.input
 	local avatar = input.unit

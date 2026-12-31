@@ -501,6 +501,14 @@ return {
 		frame(e, env, masters)
 		eq(env.state.active, true, "one player again")
 		eq(said(cam.BACK_TEXT), 1, "back, said once")
+		-- With split screen the views come back by themselves, after the loadout for one.
+		env.splits = function() return true end
+		masters.friend = { state = { pad_number = 1, input_data = { is_active = true } } }
+		frame(e, env, masters)
+		eq(env.state.active, false)
+		masters.friend = nil
+		frame(e, env, masters)
+		eq(said(cam.SHARED_TEXT), 1, "no word") eq(said(cam.BACK_TEXT), 1)
 		E.remove()
 	end },
 
