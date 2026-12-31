@@ -19,9 +19,12 @@ end
 
 -- The ship with two players and split screen on: the state, the slots, and the game's show_menu and pop_menu as
 -- the hooks see them.
+local fit
 local function ready()
 	local e = E.install()
 	local calls = {}
+	fit = fit or menu().fit
+	menu().fit = function(m, view) calls.fit = m.active_screens[#m.active_screens].name .. " in " .. view end
 	local function record(name) return function(_, ...) calls[#calls + 1] = { name, ... } end end
 	local focus = { take_focus = function(_, i, pad) calls[#calls + 1] = { "take", i, pad } end, release_focus = function(_, i, pad) calls[#calls + 1] = { "release", i, pad } end }
 	_G.PadManager, _G.InputManager = focus, focus
@@ -87,7 +90,7 @@ local function ready()
 	return e, state, split, calls
 end
 
-local function done() E.remove() for _, k in ipairs(GLOBALS) do _G[k] = nil end end
+local function done() E.remove() menu().fit = fit for _, k in ipairs(GLOBALS) do _G[k] = nil end end
 
 return {
 	{ "the ship splits with no menu over the whole window and no mission being started", function()
@@ -99,7 +102,7 @@ return {
 	end },
 
 	{ "each player's menu opens in their view, and the other player goes on", function()
-		local e, state, split = ready()
+		local e, state, split, calls = ready()
 		state:show_menu("armory", { user_pad_number = 1 })
 		local one, two = split.active[1], split.active[2]
 		eq(state.active_screens, nil) eq(one.menu, false) eq(two.menu, true)
@@ -109,6 +112,7 @@ return {
 		state:show_menu("armory", { user_pad_number = 99 })
 		assert(one.menus.active_screens[1] ~= two.menus.active_screens[1], "an Armory each")
 		ship().update(state, 0.1, {})
+		eq(calls.fit, "menu_screen_armory in over2", "in the room of the view")
 		eq(one.menus.active_screens[1].saw, "gui1") eq(two.menus.active_screens[1].saw, "gui2")
 		eq(state.gui_manager, "whole") eq(state.viewport, "one")
 		done()
