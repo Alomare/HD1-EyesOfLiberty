@@ -147,6 +147,9 @@ function M.settle(state)
 		if manager then if any then manager:hide() else manager:show() end end
 	end
 	M.any = any
+	-- What it drew stays until it is turned off.
+	local news = world and world.own_news
+	if any and news and news:is_enabled() then news:disable() end
 end
 
 -- Runs a call of the game about a slot's menus, for that slot.
@@ -239,7 +242,13 @@ function M.open(state, whole, on_world, name)
 	if world.news then
 		world.news:disable()
 		local ok, news = pcall(on_world, name, g("NewsScroller"), 850)
-		if ok then world.own_news, state.news_scroller = news, news end
+		if ok then
+			-- It is made again whenever the window changes, and the game turns it on each frame.
+			local again, on = news.init, news.enable
+			news.init = function(self, ...) return on_world(name, again, self, ...) end
+			news.enable = function(self, ...) if not M.any then return on(self, ...) end end
+			world.own_news, state.news_scroller = news, news
+		end
 	end
 	dirty, later, M.any = false, nil, false
 end

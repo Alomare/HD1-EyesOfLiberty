@@ -114,6 +114,31 @@ return {
 		done()
 	end },
 
+	{ "the news stay on the layer over the window, and off while a menu is open", function()
+		local e, state = ready()
+		local at, News = "game_world", {}
+		News.__index = News
+		function News:init() self.on, self.at = true, at end
+		function News:enable() self:init() end
+		function News:disable() self.on = false end
+		function News:is_enabled() return self.on end
+		function News:destroy() self.gone = true end
+		_G.NewsScroller = function() local n = setmetatable({}, News) n:init() return n end
+		local theirs = _G.NewsScroller()
+		state.news_scroller = theirs
+		local function on_world(name, fn, ...) at = name local r = { fn(...) } at = "game_world" return unpack(r) end
+		ship().open(state, { gui_manager = "whole" }, on_world, "over all")
+		local ours = state.news_scroller
+		eq(theirs.on, false) eq(ours.at, "over all")
+		ours:disable() ours:enable() eq(ours.at, "over all", "made again")
+		state:show_menu("armory", { user_pad_number = 1 }) eq(ours.on, false)
+		ours:enable() eq(ours.on, false, "the game's try of each frame")
+		state:pop_menu() ours:enable() eq(ours.on, true)
+		ship().close(state) eq(state.news_scroller, theirs) eq(ours.gone, true)
+		_G.NewsScroller = nil
+		done()
+	end },
+
 	{ "closing one menu leaves the other open with the menu's input", function()
 		local e, state, split, calls = ready()
 		state:show_menu("armory", { user_pad_number = 1 })
