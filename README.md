@@ -26,7 +26,7 @@ In a mech, a turret or a gunner seat, the guns follow the view. With a controlle
 
 ## Split screen
 
-With 2 to 4 players on one computer in third person, the screen splits in missions, and each player gets a view, a HUD and menus. On the ship, those players share the top-down camera. The options in Obsidian are:
+With 2 to 4 players on one computer in third person, the screen splits in missions and on the ship, and each player gets a view, a HUD and menus. On the ship, players can use different terminals and menus at the same time. The galaxy map opens in the view of the player who opened it, for one player at a time. Mission briefings, loadouts and results take the whole screen. The options in Obsidian are:
 
 - Split screen: on by default. When it is off, those players share the top-down camera.
 - Layout for 2 players: side by side, or top and bottom.
