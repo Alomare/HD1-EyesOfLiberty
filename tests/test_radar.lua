@@ -132,7 +132,7 @@ local function game(options)
 		log = function(...) LOGS[#LOGS + 1] = table.concat({ ... }, " ") end,
 	}
 	radar().start(env)
-	world.kit, world.env, world.enemy, world.current, world.listeners, world.pos = kit, env, enemy, current, listeners, pos
+	world.kit, world.env, world.enemy, world.current, world.listeners, world.pos, world.values = kit, env, enemy, current, listeners, pos, values
 	world.frame = function()
 		kit.calls = {}
 		for _, f in ipairs(FRAMES) do f.fn() end
@@ -215,7 +215,7 @@ test("radar shows a stronger segment and one warning triangle for the closest si
 	cleanup()
 end)
 
-test("radar hides while paused, on other screens and with the map open", function()
+test("radar hides while paused, on other screens, and with the map open when HUD on the map is off", function()
 	local w = game()
 	w.enemy("east", 6, 0)
 	assert(#w.settle() > 0)
@@ -227,8 +227,11 @@ test("radar hides while paused, on other screens and with the map open", functio
 	eq(#w.frame(), 0, "another screen")
 	w.current.screen = "hud"
 	w.map_open = true
-	eq(#w.frame(), 0, "the map")
+	assert(#w.frame() > 0, "the map open: stays, by default")
+	w.values.hud_on_map = false
+	eq(#w.frame(), 0, "the map open, HUD on the map off")
 	w.map_open = false
+	assert(#w.frame() > 0, "the map shut")
 	w.env.state.active = false
 	eq(#w.frame(), 0, "the shoulder view off")
 	w.env.state.active = true

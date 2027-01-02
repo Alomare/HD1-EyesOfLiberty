@@ -36,7 +36,11 @@ return {
 			local t = h.target
 			if t == "CameraManager" or t == "InputComponent" or t == "ViewportProxy" or t == "CursorManager" or t == "Hud"
 				or t == "CharacterStateThrow" then
-				eq(h.opts.part, "view", tostring(t) .. "." .. tostring(h.method))
+				-- Patrols stay in view and free movement (a screen for each Helldiver of a split squad) ask
+				-- the frustum too, as session parts.
+				local session = h.opts.part == "keep_patrols" or h.opts.part == "free_movement"
+				local want = (t == "CameraManager" and session) and h.opts.part or "view"
+				eq(h.opts.part, want, tostring(t) .. "." .. tostring(h.method))
 			end
 		end
 		E.remove()
@@ -59,9 +63,36 @@ return {
 		KEYS.swap_shoulder.fn()
 		local c = export.crosshair()
 		eq(c.x, 960) eq(c.y, 540) eq(c.aiming, false) eq(c.firing, false) eq(c.vehicle, false)
+		-- A menu over the HUD (the pause menu): a crosshair drawn by another mod hides.
+		local ui = obsidian.ui
+		obsidian.ui = { current = function() return { screen = "pause" } end }
+		eq(export.crosshair().armed, false, "a menu over the HUD")
+		obsidian.ui = { current = function() return { screen = "hud" } end }
+		eq(export.crosshair().armed, c.armed, "the HUD again")
+		-- Called from the frame of another mod, where obsidian.module finds nothing of this one.
+		local module = obsidian.module
+		obsidian.module = function() error("no such module") end
+		local ok, got = pcall(export.crosshair)
+		obsidian.module = module
+		eq(ok, true, "no error for the caller")
+		eq(got and got.x, 960, "the crosshair is still given")
+		obsidian.ui = ui
 		eq(export.claim_crosshair("alomare.customcrosshair"), true)
 		local cross = obsidian.module("src/crosshair")
 		eq(cross.visible({ state = { active = true, crosshair = c, claimed_by = "alomare.customcrosshair" } }), false)
+		-- One entry for each view of split screen; the first is as export.crosshair answers.
+		eq(#export.crosshairs(), 1) eq(export.crosshairs()[1].view, nil)
+		local split, base = obsidian.module("src/split"), obsidian.module("src/slot")
+		local view = { viewport = { window = function() return 960, 1080, 960, 0 end, get_camera = function() return "camera" end } }
+		split.on, split.active = true, { { unit = "me", cm = view }, { unit = "two", cm = view, modules = {},
+			env = { state = { active = true, crosshair = { x = 1440, y = 540 }, firing = true } } } }
+		local all = export.crosshairs()
+		split.on, split.active = false, {}
+		eq(#all, 2) eq(all[1].x, 960) eq(all[2].x, 1440) eq(all[2].unit, "two") eq(all[2].view, 2) eq(all[2].height, 1080) eq(all[2].firing, true)
+		eq(base.shared.claimed_by, nil, "a claim of the first view only")
+		export.claim_crosshair("alomare.customcrosshair", true)
+		eq(cross.visible({ state = { active = true, crosshair = c } }), false, "claimed in every view")
+		base.shared.claimed_by = nil
 		E.remove()
 	end },
 
@@ -80,21 +111,29 @@ return {
 		E.remove()
 	end },
 
-	{ "the in-game page binds the five camera options and follows changes", function()
-		local rows = {}
-		local page = setmetatable({}, { __index = function(_, kind)
+	{ "the in-game page binds every row to its option and follows changes", function()
+		local rows, groups = {}, {}
+		local page
+		page = setmetatable({}, { __index = function(_, kind)
+			if kind == "group" then return function(_, title) groups[#groups + 1] = title.en return page end end
 			return function(_, id, opts) rows[#rows + 1] = { kind = kind, id = id, opts = opts } return opts.default end
 		end })
 		local api = { mod_settings = { BINDS = true, page = function() return page end } }
 		OPTIONS.foot_distance = 4
 		local config = obsidian.module("src/config")
 		config.start({ api = api })
-		eq(#rows, 5)
-		for _, r in ipairs(rows) do eq(r.opts.option, true, r.id) end
+		eq(#rows, #config.ROWS)
+		eq(#groups, #config.GROUPS, "a group per part of the page")
+		eq(groups[1], "Camera")
+		local foot = nil
+		for _, r in ipairs(rows) do
+			eq(r.opts.option, true, r.id)
+			if r.id == "foot_distance" then foot = r end
+		end
 		eq(config.get("foot_distance"), 4, "starts from the option")
 		local heard = nil
 		config.on_change("foot_distance", function(v) heard = v end)
-		rows[1].opts.on_change(6)
+		foot.opts.on_change(6)
 		eq(heard, 6) eq(config.get("foot_distance"), 6)
 	end },
 

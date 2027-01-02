@@ -22,6 +22,31 @@ local function started(api)
 end
 
 return {
+	{ "a map marker click doesn't fire a vehicle, and the game cursor comes back clean", function()
+		local cam = obsidian.module("src/camera")
+		local st = { output_table = { fire_amount = 1, fire = true, fire_auto = true, throw_amount = 1, throw = true, map = true } }
+		cam.hold_fire(st)
+		local out = st.output_table
+		eq(out.fire_amount, 0) eq(out.fire, false) eq(out.fire_auto, false) eq(out.throw_amount, 0) eq(out.throw, false)
+		eq(out.map, true, "the rest stays")
+		cam.hold_fire({}) cam.hold_fire(nil)
+		eq(cam.map_open({ api = { map = { is_open = function() return true end } } }), true)
+		eq(cam.map_open({ api = { map = { is_open = function() error("x") end } } }), false)
+		eq(cam.map_open({}), false)
+		local calls = {}
+		local cursors = { current_cursor = "hud/cursors/game", next_cursor = "hud/cursors/game_inactive",
+			cursor_transition_timer = 0.035, cursor_transition_index = 2, shown = false }
+		function cursors:set_show_cursor(on)
+			calls[#calls + 1] = on
+			if self.shown ~= on then self.shown = on end
+		end
+		local was = cam.give_cursor_back(cursors)
+		assert(was:find("game_inactive"), "the log names what was there")
+		eq(cursors.current_cursor, "hud/cursors/game_inactive", "the step between cursors is finished")
+		eq(cursors.next_cursor, nil) eq(cursors.cursor_transition_timer, nil)
+		eq(calls[1], false, "hidden through the game's own call") eq(cursors.shown, false)
+	end },
+
 	{ "the Hellpod ride falls, lands on the game's shake, holds and glides into the shoulder view", function()
 		local pod = obsidian.module("src/pod")
 		local e, env = started()
@@ -145,7 +170,7 @@ return {
 		local e, env = started()
 		local links = {}
 		_G.Matrix4x4 = { identity = function() return {} end, set_element = function(m, r, c, v) m[r .. "," .. c] = v end }
-		World.link_particles = function(_, id, unit, node, m) links[#links + 1] = { id = id, x = m["1,1"], z = m["3,3"] } end
+		World.link_particles = function(_, id, unit, node, m) links[#links + 1] = { id = id, x = m["1,1"], y = m["2,2"], z = m["3,3"] } end
 		CameraManager.camera_particles = {}
 		local add = E.hook("CameraManager", "add_camera_particle")
 		add(function(self, name) self.camera_particles[name] = "fx" .. name end, CameraManager, "alarm", "fx/alarm", true)
@@ -153,14 +178,26 @@ return {
 		local want = math.tan(math.rad(70) / 2) / math.tan(math.rad(60) / 2) * obsidian.module("src/camera").PARTICLE_MARGIN
 		local last = links[#links]
 		eq(last.id, "fxalarm")
-		near(last.z, want, "as much wider as the view", 1e-6)
-		near(last.x, want * (1920 / 1080) / 1.777778, "with the game's own stretch", 1e-4)
+		near(last.y, 1 / want, "pulled nearer by as much as the view is wider", 1e-6)
+		near(last.z, 1, "height kept: nearness does the widening", 1e-9)
+		near(last.x, (1920 / 1080) / 1.777778, "with the game's own stretch", 1e-4)
 		local n = #links
 		frame(e, env, E.player(e, "me"))
 		eq(#links, n, "linked once while the view keeps its width")
 		obsidian.module("src/camera").release(env, CameraManager)
-		near(links[#links].z, 1, "back to the game's size", 1e-9)
+		near(links[#links].y, 1, "back to the game's size", 1e-9)
 		E.remove()
+	end },
+
+	{ "a spread fit stretches the places instead of pulling the effect in", function()
+		local cam = obsidian.module("src/camera")
+		local x, y, z = cam.particle_axes(1.2, 3, "spread")
+		near(x, 3.6, "x") eq(y, 1, "y") eq(z, 3, "z")
+		x, y, z = cam.particle_axes(1.2, 1.2, "pull")
+		eq(x, 1.2, "x") near(y, 1 / 1.2, "y") eq(z, 1, "z")
+		-- Past PULL_MAX the rest is spread, so the effect never comes nearer than the near clip.
+		x, y, z = cam.particle_axes(1.2, 3, "pull")
+		near(y, 1 / cam.PULL_MAX, "y") near(z, 3 / cam.PULL_MAX, "z") near(x, 1.2 * 3 / cam.PULL_MAX, "x")
 	end },
 
 	{ "rig places the camera behind the pivot and to the shoulder", function()
@@ -200,6 +237,15 @@ return {
 		assert(s1 < 0, "left shoulder")
 		near(s1, -r.SHOULDER * r.AIM_SHOULDER, "aiming brings the camera in behind the head")
 		assert(r.AIM_SHOULDER < 1)
+		local _, _, sw = r.lens({ distance = 4, fov = 70, side = -1, aim = 0, shoulder = 1.2 })
+		near(sw, -1.2, "the sideways distance option")
+		local _, _, plain = r.lens({ distance = 4, fov = 70, side = 1, aim = 1 })
+		local _, _, sup = r.lens({ distance = 4, fov = 70, side = 1, aim = 1, support = 1 })
+		near(sup - plain, r.SUPPORT_SIDE, "a support weapon aimed over the right shoulder: farther out")
+		local _, _, idle = r.lens({ distance = 4, fov = 70, side = 1, aim = 0, support = 1 })
+		near(idle, r.SHOULDER, "not aiming: no extra")
+		local _, _, left = r.lens({ distance = 4, fov = 70, side = -1, aim = 1, support = 1 })
+		near(left, -r.SHOULDER * r.AIM_SHOULDER, "left shoulder: no extra")
 		local dm, _, sm = r.lens({ distance = 7, fov = 70, side = 1, vehicle = "exosuit" })
 		near(sm, r.MECH_SHOULDER, "a mech camera sits farther to the side")
 		near(dm, 7 - r.MECH_SIDE_CLOSER, "and closer")
@@ -208,6 +254,9 @@ return {
 		local _, _, sv = r.lens({ distance = 7, fov = 70, side = 0, vehicle = "apc" })
 		eq(sv, 0, "middle")
 		assert(r.height("apc", 1) < r.height("apc", 0), "beside a vehicle the camera comes down")
+		for _, kind in ipairs({ "exosuit", "apc", "tank", "bike", "turret" }) do
+			assert(r.height(kind, 0) >= 3.2, kind .. ": the vehicle camera sits high")
+		end
 		assert(r.height(nil, nil, 1) < r.height(), "a dive brings the pivot down")
 		near(r.height(nil, nil, 0, 1), r.DOWN_HEIGHT, "down: near the ground")
 		near(r.lens({ distance = 4, fov = 70, side = 1, down = 1 }), 4 + r.DOWN_BACK, "down: farther")
@@ -242,6 +291,26 @@ return {
 		assert(p.x > 0 and p.x < 1 and p.z > 0 and p.z < p.x, "eases, height slower")
 		local s = r.follow_pivot({ x = 0, y = 0, z = 0 }, { x = 100, y = 0, z = 0 }, 0.016)
 		eq(s.x, 100, "snap")
+	end },
+
+	{ "the pivot moves with a walking Helldiver across the ground, whatever the frame time", function()
+		local r = rig()
+		local p = r.follow_pivot(nil, { x = 0, y = 0, z = 0 }, 0.033)
+		-- Walking along a bend at uneven frame times: never behind across the ground.
+		local t = { x = 0, y = 0, z = 0 }
+		for i = 1, 30 do
+			local dt = i % 2 == 0 and 0.012 or 0.045
+			local a = i * 0.05
+			t = { x = t.x + math.cos(a) * 7 * dt, y = t.y + math.sin(a) * 7 * dt, z = t.z + 0.02 }
+			p = r.follow_pivot(p, t, dt)
+			near(p.x, t.x, "x", 1e-9) near(p.y, t.y, "y", 1e-9)
+		end
+		assert(p.z < t.z, "height still eases")
+		-- The game putting the body 3 m away in one frame eases in.
+		local q = r.follow_pivot(p, { x = t.x + 3, y = t.y, z = t.z }, 0.016)
+		assert(q.x > t.x and q.x < t.x + 3, "a jump eases")
+		local after = r.follow_pivot(q, { x = t.x + 3.1, y = t.y, z = t.z }, 0.016)
+		assert(after.x > q.x + 0.1 - 1e-9, "the walk after it still carries")
 	end },
 
 	{ "the camera frame sits behind the Helldiver and a wall pulls it in", function()
@@ -295,6 +364,12 @@ return {
 		local later = { x = 0, y = 1, z = 0 }
 		queue(function() end, {}, "me", "mover", "set_movement", later)
 		eq(later.x, 0)
+		-- The map open: it pans by the character input's movement, which stays as the game turned it.
+		env.api = { map = { is_open = function() return true end } }
+		E.hook("InputComponent", "update_masters")(game, {}, masters, 0.016)
+		near(faced.x, -math.sin(spin), "map: the game's turn", 1e-9)
+		near(got.me.x, -math.sin(spin), "map: the game's turn for the mover too", 1e-9)
+		env.api = nil
 		E.remove()
 	end },
 
@@ -426,6 +501,14 @@ return {
 		frame(e, env, masters)
 		eq(env.state.active, true, "one player again")
 		eq(said(cam.BACK_TEXT), 1, "back, said once")
+		-- With split screen the views come back by themselves, after the loadout for one.
+		env.splits = function() return true end
+		masters.friend = { state = { pad_number = 1, input_data = { is_active = true } } }
+		frame(e, env, masters)
+		eq(env.state.active, false)
+		masters.friend = nil
+		frame(e, env, masters)
+		eq(said(cam.SHARED_TEXT), 1, "no word") eq(said(cam.BACK_TEXT), 1)
 		E.remove()
 	end },
 
@@ -573,9 +656,39 @@ return {
 		frame(e, env, E.player(e, "me"))
 		local w2s = E.hook("CameraManager", "world_to_screen")
 		local v = w2s(function() return E.V3(500, 500, -3) end, CameraManager, E.V3())
-		eq(v.x, -100000) eq(v.z, -3, "depth kept")
+		assert(v.x < 0 or v.x > 1920 or v.y < 0 or v.y > 1080, "off screen") eq(v.z, -3, "depth kept")
 		local front = w2s(function() return E.V3(500, 500, 3) end, CameraManager, E.V3())
 		eq(front.x, 500)
+		E.remove()
+	end },
+
+	{ "projecting with the destroyed viewport after a mission answers nil", function()
+		local e, env = started()
+		frame(e, env, E.player(e, "me"))
+		local w2s, w2v = E.hook("CameraManager", "world_to_screen"), E.hook("CameraManager", "world_to_viewport")
+		local game = function(self) return self.viewport:world_to_viewport() end
+		local dead = { viewport = { destroyed = true } }
+		eq(w2s(game, dead, E.V3()), nil, "world_to_screen")
+		eq(w2v(game, dead, E.V3()), nil, "world_to_viewport")
+		env.state.active = false
+		eq(w2s(game, dead, E.V3()), nil, "in top-down too")
+		E.remove()
+	end },
+
+	{ "HUD plugins that ask the viewport straight don't mirror points behind the view", function()
+		local e, env = started()
+		frame(e, env, E.player(e, "me"))
+		local w2v = E.hook("ViewportProxy", "world_to_viewport")
+		-- Camera.world_to_screen as the proxy answers it: x, depth, y.
+		local v = w2v(function() return E.V3(800, -4, 400) end, CameraManager.viewport, E.V3())
+		assert(v.x < 0 or v.x > 1920 or v.z < 0 or v.z > 1080, "off screen") eq(v.y, -4, "depth kept")
+		local front = w2v(function() return E.V3(800, 4, 400) end, CameraManager.viewport, E.V3())
+		eq(front.x, 800) eq(front.z, 400)
+		local other = w2v(function() return E.V3(800, -4, 400) end, {}, E.V3())
+		eq(other.x, 800, "another viewport (the galaxy map) is left alone")
+		env.state.active = false
+		local off = w2v(function() return E.V3(800, -4, 400) end, CameraManager.viewport, E.V3())
+		eq(off.x, 800, "top-down is left alone")
 		E.remove()
 	end },
 
@@ -602,6 +715,11 @@ return {
 		local seen = nil
 		E.hook("VehicleComponent", "update_masters")(function() seen = CameraManager.follow_spin end, {}, { mech = {} })
 		near(seen, math.rad(obsidian.module("src/camera").view.yaw), "vehicle steering follows the view")
+		-- With somebody else at the wheel, their view steers, not this one.
+		e.units.mech.seat = { seated_units = { "friend", "me" } }
+		CameraManager.follow_spin = 9
+		E.hook("VehicleComponent", "update_masters")(function() seen = CameraManager.follow_spin end, {}, { mech = {} })
+		eq(seen, 9, "a gunner doesn't steer")
 		E.remove()
 	end },
 
@@ -628,6 +746,8 @@ return {
 
 	{ "on the ship the HUD is drawn after the camera update", function()
 		local e, env = started()
+		-- The game's script defines Hud after an early one: the hook waits for it.
+		for i = 1, #HOOKS do if HOOKS[i].require == "lua/hud/hud" then HOOKS[i].fn() end end
 		local masters = E.player(e, "me")
 		CameraManager.state = "follow_menu"
 		frame(e, env, masters)
@@ -642,5 +762,63 @@ return {
 		E.hook("Hud", "update")(function() order[#order + 1] = "hud" end, hud, 0.016, {})
 		eq(order[1], "hud", "in a mission the game's order stays")
 		E.remove()
+	end },
+
+	{ "a name card behind the camera goes off screen on the side to turn to", function()
+		local f = obsidian.module("src/frustum")
+		local cam = f.camera_from({ x = 0, y = 0, z = 0 }, { x = 0, y = 1, z = 0 }, math.rad(60))
+		local x, y = f.behind(cam, { x = 5, y = -10, z = 0 }, 1920, 1080)
+		assert(x > 1920 and x < 2200, "behind and right: just off the right edge") near(y, 540)
+		x, y = f.behind(cam, { x = 0, y = -10, z = 0 }, 1920, 1080)
+		near(x, 960) assert(y < 0, "dead behind: below the screen")
+	end },
+
+	{ "a name card fades to a tenth as the crosshair comes onto it", function()
+		local f = obsidian.module("src/frustum")
+		eq(f.tag_distance(960, 519, 960, 540, 100, 20, 1), 0, "on the card")
+		near(f.tag_distance(1064, 519, 960, 540, 100, 20, 1), 50, "beside it")
+		near(f.tag_alpha(0, 1), 0.1) near(f.tag_alpha(16, 1), 0.1) near(f.tag_alpha(90, 1), 1) near(f.tag_alpha(500, 1), 1)
+		assert(f.tag_alpha(50, 1) > 0.1 and f.tag_alpha(50, 1) < 1)
+		_G.Color = function(a, r, g2, b) return { a, r, g2, b } end
+		_G.Quaternion = _G.Quaternion or {}
+		local was = Quaternion.to_elements
+		Quaternion.to_elements = function(c) return c[1], c[2], c[3], c[4] end
+		local seen = {}
+		local class = { image = function(_, _, _, _, c) seen[#seen + 1] = c[1] end, rect = function(_, _, _, c) seen[#seen + 1] = c[1] end,
+			update_text = function(_, _, _, _, c) seen[#seen + 1] = c[1] end, create_text = function(_, _, _, c) seen[#seen + 1] = c[1] end }
+		local gui = setmetatable({}, { __index = class })
+		f.faded(gui, 0.5, function()
+			gui:image("band", 0, 0, { 200, 1, 2, 3 }) gui:rect(0, 0, { 100, 1, 2, 3 }) gui:update_text(1, "Bravo", 0, { 50, 1, 2, 3 })
+		end)
+		eq(seen[1], 100) eq(seen[2], 50) eq(seen[3], 25)
+		eq(rawget(gui, "image"), nil, "the gui is given back")
+		Quaternion.to_elements = was
+	end },
+
+	{ "a downed ally's off-screen marker and name take the red of the heartbeat", function()
+		local f = obsidian.module("src/frustum")
+		_G.Color = function(a, r, g2, b) return { a, r, g2, b } end
+		local r, g2 = f.downed_rgb({ downed_heartbeat_interval = 1, downed_heartbeat_timer = 1 })
+		eq(r, 200) eq(g2, 64)
+		local seen = {}
+		local gui = { screen_resolution = { width = 1920, height = 1080 } }
+		local class = {
+			rotated_image = function(_, icon, _, _, _, c) seen[#seen + 1] = { icon, c } end,
+			update_text = function(_, _, _, _, c) seen[#seen + 1] = { "text", c } end,
+			create_text = function(_, _, _, c) seen[#seen + 1] = { "text", c } end,
+		}
+		setmetatable(gui, { __index = class })
+		local health = { downed_heartbeat_interval = 1, downed_heartbeat_timer = 1 }
+		local function card()
+			gui:rotated_image("icon_outofscreen_player_01", nil, nil, 0, "white")
+			gui:rotated_image("other", nil, nil, 0, "white")
+			gui:update_text(1, "Bravo", nil, "grey")
+		end
+		f.downed_marker(gui, health, { screen_pos_immediate = { x = -5, y = 300 } }, card)
+		eq(seen[1][2][2], 200, "marker red") eq(seen[2][2], "white", "other images as they are") eq(seen[3][2][3], 64, "name red")
+		eq(rawget(gui, "rotated_image"), nil, "the gui is given back")
+		seen = {}
+		f.downed_marker(gui, health, { screen_pos_immediate = { x = 500, y = 300 } }, card)
+		eq(seen[1][2], "white", "on screen the game's own colours")
 	end },
 }

@@ -15,6 +15,8 @@ M.VEHICLE_SIDE_DROP = 0.6  -- metres a vehicle camera comes down when it sits to
 M.DIVE_DROP = 0.7          -- metres the pivot comes down during a dive, toward the Helldiver on the ground
 M.AIM_DISTANCE = 0.5       -- share of the distance kept while the aim button is held
 M.AIM_SHOULDER = 0.6       -- share of the shoulder offset kept while aiming: the camera comes in behind the head
+M.SUPPORT_SIDE = 0.45      -- metres farther to the right while aiming a support weapon over the right shoulder:
+                           -- the long weapons (the recoilless rifle, the Dum-Dum) fill the middle of the view
 M.AIM_FOV = 1              -- share of the field of view kept while aiming: aiming doesn't zoom
 M.MOUSE_RATE = 0.12        -- degrees per count of the mouse, at look speed 1
 M.STICK_YAW, M.STICK_PITCH = 160, 110 -- degrees a second at full stick, at look speed 1
@@ -39,8 +41,8 @@ M.FP_MOVE_RATE = 14        -- how fast a moving body follows the view (ease rate
 M.MARGIN = 0.25            -- metres kept between the camera and a wall
 M.MIN_LENGTH = 0.35        -- the closest the camera comes to the pivot
 -- Pivot heights in a vehicle, by Obsidian API's vehicle kinds.
-M.VEHICLE_HEIGHT = { exosuit = 3.2, apc = 2.6, tank = 2.8, bike = 1.7, turret = 1.9 }
-M.VEHICLE_HEIGHT_DEFAULT = 2.4
+M.VEHICLE_HEIGHT = { exosuit = 4.7, apc = 4.1, tank = 4.3, bike = 3.2, turret = 3.4 }
+M.VEHICLE_HEIGHT_DEFAULT = 3.9
 
 local function clamp(v, lo, hi) return math.max(lo, math.min(hi, v)) end
 M.clamp = clamp
@@ -134,9 +136,9 @@ end
 -- Turns a view by this frame's look input. mouse: counts moved { x right, y down the screen }.
 -- stick: the right stick { x right, y up }. opts: speed (look speed), invert, zoom (share of the field
 -- of view kept, so aiming turns slower), dt, pitch_min and pitch_max (degrees, the third-person ones
--- when left out).
+-- when left out), confused (the Helldiver is confused: left and right, up and down are the other way).
 function M.look(view, mouse, stick, opts)
-	local speed = (opts.speed or 1) * (opts.zoom or 1)
+	local speed = (opts.speed or 1) * (opts.zoom or 1) * (opts.confused and -1 or 1)
 	local flip = opts.invert and -1 or 1
 	local yaw, pitch = view.yaw, view.pitch
 	if mouse then
@@ -179,14 +181,26 @@ function M.follow_length(current, wanted, dt)
 	return M.ease(current, wanted, 4, dt)
 end
 
--- The pivot eased toward the target: quick across the ground, slower up and down so steps and
--- landings don't jolt the view. A jump of more than 15 m (a teleport, a respawn) snaps.
+-- The pivot follows the target: across the ground it moves with the target each frame, so the
+-- Helldiver stays put in the picture while walking and turning; only a step of more than CARRY_MAX
+-- metres in one frame (the game putting the body somewhere else) eases in. An eased pivot trailed a
+-- walking Helldiver by about 14 cm, along a path that bends with the view, so turning on the move made
+-- the body swim sideways with every uneven step of the mouse, most at a low frame rate (probe
+-- 2026-11-25: up to 0.6 degrees). Up and down it eases, so steps and landings don't jolt the view. A
+-- jump of more than 15 m (a teleport, a respawn) snaps. The target of the frame is kept in the pivot
+-- (tx, ty).
+M.CARRY_MAX = 1.5
 function M.follow_pivot(current, target, dt)
-	if not current then return { x = target.x, y = target.y, z = target.z } end
+	if not current then return { x = target.x, y = target.y, z = target.z, tx = target.x, ty = target.y } end
 	local dx, dy, dz = target.x - current.x, target.y - current.y, target.z - current.z
-	if dx * dx + dy * dy + dz * dz > 225 then return { x = target.x, y = target.y, z = target.z } end
+	if dx * dx + dy * dy + dz * dz > 225 then return { x = target.x, y = target.y, z = target.z, tx = target.x, ty = target.y } end
+	local x, y = current.x, current.y
+	if current.tx then
+		local mx, my = target.x - current.tx, target.y - current.ty
+		if mx * mx + my * my <= M.CARRY_MAX * M.CARRY_MAX then x, y = x + mx, y + my end
+	end
 	local s, sz = M.ease_share(22, dt), M.ease_share(12, dt)
-	return { x = current.x + dx * s, y = current.y + dy * s, z = current.z + dz * sz }
+	return { x = x + (target.x - x) * s, y = y + (target.y - y) * s, z = current.z + dz * sz, tx = target.x, ty = target.y }
 end
 
 -- First person: the camera follows the head across the ground at once and eases up and down, so the
@@ -232,7 +246,9 @@ function M.fp_body(body, view_yaw, moving, dt, turning)
 end
 
 -- The camera's distance, field of view and side offset for this frame. opts: distance, fov (degrees),
--- side (1 right, -1 left, anything between while the shoulder swaps), aim (0 to 1, how far into the aim
+-- side (1 right, -1 left, anything between while the shoulder swaps), shoulder (metres to the side on
+-- foot, M.SHOULDER when left out), support (0 to 1, how far a support weapon in hand counts: over
+-- the right shoulder, aiming moves the camera SUPPORT_SIDE farther out), aim (0 to 1, how far into the aim
 -- zoom), dive (0 to 1, how far into a dive: the dive only lowers the pivot, see height), down (0 to 1,
 -- how far into the downed camera), vehicle (the vehicle kind, nil on foot: in a
 -- vehicle, side is -1 left, 0 middle, 1 right, or between while it moves).
@@ -252,7 +268,10 @@ function M.lens(opts)
 			side = s * M.SHOULDER * 1.5
 		end
 	else
-		side = (opts.side or 1) * M.SHOULDER * (1 + (M.AIM_SHOULDER - 1) * aim)
+		local s = opts.side or 1
+		side = s * (opts.shoulder or M.SHOULDER) * (1 + (M.AIM_SHOULDER - 1) * aim)
+		-- Only over the right shoulder (s > 0), eased with the swap so it never jumps.
+		if s > 0 then side = side + M.SUPPORT_SIDE * aim * clamp(opts.support or 0, 0, 1) * clamp(s, 0, 1) end
 	end
 	return distance, fov, side
 end
@@ -295,6 +314,14 @@ function M.gun_dir(origin, point, forward)
 	return { x = fx / fl, y = fy / fl, z = 0 }
 end
 
+-- The two tracks of a tank, left and right from -1 to 1, for one stick (x right, y up): up and down drives,
+-- left and right turns, on the spot with nothing else held. Driving back, the tail goes where the stick
+-- points, as the game steers its cars.
+function M.tracks(x, y)
+	local turn = x * clamp(1 + 8 * math.min(0, y + 0.3), -1, 1)
+	return clamp(y + turn, -1, 1), clamp(y - turn, -1, 1)
+end
+
 -- How far along the camera's line the crosshair ray starts: past the pivot, so the Helldiver's own body
 -- is never what the crosshair hits.
 function M.ray_start(camera, forward, pivot)
@@ -310,6 +337,32 @@ function M.shot_dir(origin, point, forward)
 	local n = M.normalize(d)
 	if forward and M.dot(n, forward) < 0 then return nil end
 	return n
+end
+
+-- Turns v by the turn that takes the unit vector `from` to the unit vector `to` (about the axis
+-- across both), so a spread the game made around a level forward lies the same way around a pitched
+-- one. Answers v as it was when the two are the same or opposite.
+function M.turn_to(v, from, to)
+	local c = clamp(M.dot(from, to), -1, 1)
+	local k = { x = from.y * to.z - from.z * to.y, y = from.z * to.x - from.x * to.z, z = from.x * to.y - from.y * to.x }
+	local s = M.length(k)
+	if s < 1e-9 then return { x = v.x, y = v.y, z = v.z } end
+	k = { x = k.x / s, y = k.y / s, z = k.z / s }
+	-- Rodrigues: v cos + (k x v) sin + k (k . v)(1 - cos)
+	local kv = { x = k.y * v.z - k.z * v.y, y = k.z * v.x - k.x * v.z, z = k.x * v.y - k.y * v.x }
+	local d = M.dot(k, v) * (1 - c)
+	return { x = v.x * c + kv.x * s + k.x * d, y = v.y * c + kv.y * s + k.y * d, z = v.z * c + kv.z * s + k.z * d }
+end
+
+-- Where a weapon's shot starts, as the game takes it: the root of `base` (the wielder, or a launcher's
+-- own unit) plus ray_source_offset turned by the weapon's rotation (`rotate`, Quaternion.rotate bound to
+-- it). Without an offset, 1 m above the root, where the arc weapons start.
+function M.shot_origin(base, offset, rotate)
+	if offset then
+		local o = rotate(offset)
+		return { x = base.x + o.x, y = base.y + o.y, z = base.z + o.z }
+	end
+	return { x = base.x, y = base.y, z = base.z + 1 }
 end
 
 -- The flat way from a unit to the crosshair point, for the game's aim input, or nil when the point is

@@ -12,6 +12,8 @@
 -- Obsidian API), the living ones within range, and the bearing of each from the way the camera faces
 -- over the ground. No rays and no tables a frame. Hidden while the game is paused (Helldivers Arcade's
 -- upgrade screen stops time), on other screens, with the map open and during a screenshot.
+local slot = obsidian.module("src/slot")
+local obsidian, g = slot.obsidian, slot.g
 local M = {}
 
 M.RING = 0.11        -- ring radius, as a share of the screen height
@@ -112,6 +114,24 @@ function M.band_share(k, bands)
 	return M.INNER + (1 - M.INNER) * k / (bands - 1)
 end
 
+-- Whether the open map hides the mod's HUD (compass, pings, rings, hurt and ammo bars): only with the
+-- HUD on the map option off (`config`, the mod's options). The game keeps its own HUD up over the map.
+function M.map_hides(api, config)
+	if not config or config.get("hud_on_map") ~= false then return false end
+	local map = api and api.map
+	if not (map and map.is_open) then return false end
+	local ok, open = pcall(map.is_open)
+	return ok and open == true
+end
+
+-- The height the marks around the crosshair are sized by, for a view `h` pixels high: the view's, or in
+-- split screen the window's times the size of the view's marks (split_layout.shrink).
+function M.tall(h)
+	if not slot.on then return h end
+	local _, H = g("Application").resolution()
+	return (type(H) == "number" and H or h) * (slot.small or 1)
+end
+
 -- Whether the game stands still: paused (the game's own PAUSED, which Obsidian API's time_scale sets
 -- for a stop), time stopped through the API, or the players frozen through its freeze effect.
 function M.paused(api)
@@ -129,9 +149,13 @@ function M.paused(api)
 	return false
 end
 
--- The game -----------------------------------------------------------------------------------------
+-- Whether the indicators show for the camera's state: third person on, the Helldiver alive or down.
+-- Not in the death cam, the extraction ride or the Hellpod drop.
+function M.wanted(state)
+	return state.active and not state.watching and not state.dropping or false
+end
 
-local function g(name) return rawget(_G, name) end
+-- The game -----------------------------------------------------------------------------------------
 
 function M.start(env)
 	local ui = obsidian.ui
@@ -160,10 +184,7 @@ function M.start(env)
 			local cur = ui.current()
 			if type(cur) == "table" and cur.screen ~= "hud" then return false end
 		end
-		if api.map and api.map.is_open then
-			local ok, open = pcall(api.map.is_open)
-			if ok and open then return false end
-		end
+		if M.map_hides(api, env.config) then return false end
 		if api.capture and api.capture.busy then
 			local ok, busy = pcall(api.capture.busy)
 			if ok and busy then return false end
@@ -256,15 +277,18 @@ function M.start(env)
 		end
 		local warn = M.warned(near, range)
 
-		local scale = h / 1080
+		local tall = M.tall(h)
+		local scale = tall / 1080
 		local cx, cy
 		local state = env.state
-		if state.active and state.crosshair then
-			cx, cy = state.crosshair.x, state.crosshair.y
+		-- At the middle of the view: the crosshair moves with the weapon (src/ergo.lua), this stays.
+		local mid = state.centre or state.crosshair
+		if state.active and state.crosshair and mid then
+			cx, cy = mid.x, mid.y
 		else
 			cx, cy = x0 + w / 2, y0 + h / 2
 		end
-		local ring = M.RING * h
+		local ring = M.RING * tall
 		local icon = M.ICON * scale
 		for _, s in ipairs(M.SIDES) do
 			local l = look[s]
@@ -288,7 +312,7 @@ function M.start(env)
 	-- An error rests the marks for PAUSE frames (a level tearing down, say) and is logged once.
 	local warned, wait = false, 0
 	obsidian.on_frame(function()
-		if not on or not env.state.active then return rest() end
+		if not on or not M.wanted(env.state) then return rest() end
 		if wait > 0 then
 			wait = wait - 1
 			return

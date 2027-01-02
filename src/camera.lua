@@ -15,16 +15,18 @@
 -- CameraManager.follow_spin, the top-down camera's. CameraManager.follow_spin itself stays as the game
 -- has it, because Obsidian API's bots (and the game's leash) turn their own movement by it in the same
 -- update; only the local player's movement commands are turned on by the difference to the view's yaw.
+local slot = obsidian.module("src/slot")
+local obsidian, g = slot.obsidian, slot.g
 local rig = obsidian.module("src/rig")
 local scoped = obsidian.module("src/scoped")
 local frustum = obsidian.module("src/frustum")
 local pod = obsidian.module("src/pod")
 local shake = obsidian.module("src/shake")
 local deathcam = obsidian.module("src/deathcam")
+local kick = obsidian.module("src/kick")
+local cursor = obsidian.module("src/cursor")
 
 local M = {}
-
-local function g(name) return rawget(_G, name) end
 
 -- What stops the view, by reason, for tests and the log. Each is a function of (cm).
 M.enabled = true      -- false in the top-down mode
@@ -53,16 +55,23 @@ M.LAND_SHAKE = { 0.35, 9, 0.8 }
 function M.pod_landed()
 	if M.drop and pod.land(M.drop) then shake.add(M.LAND_SHAKE[1], M.LAND_SHAKE[2], M.LAND_SHAKE[3]) end
 end
+M.TAP = 0.35          -- seconds: a right stick click shorter than this swaps the shoulder
+M.stick_held = nil    -- seconds the right stick has been held down, nil when up
 M.input = nil         -- the local player's input this frame (from InputComponent.update_masters)
 M.frame = 0
 M.warned = {}
 M.dropped = 0         -- lines logged when the view went back to top-down, at most 20 a launch
 M.last_why = nil      -- why the view stayed top-down last frame, nil while the shoulder camera ran
 M.SHARED_TEXT = "Third person is off: players on one computer share the screen, so the top-down camera stays. It comes back when one player is left."
-M.BACK_TEXT = "One player on this computer: third person is back."
+M.BACK_TEXT = "Third person is back."
 
 local smooth = { pivot = nil, length = nil, aim = 0, target = nil, side = nil, dive = 0, down = 0, sprint = 0 }
 local saved_near = nil
+
+-- Whether this view has the mouse: always, but for split screen, where one player has it.
+function M.has_mouse()
+	return slot.mouse ~= false
+end
 
 -- The local player's master of InputComponent: the avatar, the context of that master, and whether another local
 -- player (a second pad) shares the screen.
@@ -72,17 +81,22 @@ function M.local_master(masters, api)
 	local kbm = rawget(_G, "KEYBOARD_MOUSE_PAD_NUMBER")
 	local settings = g("GameSettings")
 	local main_pad = settings and settings.get_main_pad_number and settings.get_main_pad_number()
+	local function own_pad(pad)
+		if slot.on then return pad == slot.pad end
+		return pad == main_pad or pad == kbm
+	end
 	local found, ctx, others = nil, nil, {}
 	for unit, c in pairs(masters) do
 		local st = type(c) == "table" and c.state
 		if st and st.pad_number ~= nil then
-			local mine = unit == main or (not main and (st.pad_number == main_pad or st.pad_number == kbm))
+			local mine = unit == main or (not main and own_pad(st.pad_number))
 			if mine and not found then found, ctx = unit, c else others[#others + 1] = unit end
 		end
 	end
 	-- Obsidian API's bots drive input masters of this machine too, with pads of their own: they don't
 	-- share the screen the way a second player does.
-	if #others > 0 then
+	-- In split screen each player has a view.
+	if #others > 0 and not slot.on then
 		local bots = api and api.bots and api.bots.all
 		local ok, list = pcall(function() return bots and bots() or {} end)
 		local bot = {}
@@ -115,14 +129,62 @@ end
 -- Whether a Helldiver entering the drop cutscene is this player's. The game enters it as it makes the
 -- body (CharacterComponent's master setup), before Obsidian API knows the new unit as this player's:
 -- a body of this machine counts when it's the known avatar, or when this player has no living one (a
--- dead body left on the ground doesn't count as living).
-function M.drop_is_mine(unit, mine, current)
+-- dead body left on the ground doesn't count as living). pad: the pad of the body's input master
+-- (the context's input_state), when known: an Obsidian API bot's body has a pad of its own, neither
+-- the main pad nor the keyboard's, and is never this player's (before, a bot dropping first took the
+-- Hellpod camera). own_pads: { [pad] = true } for this player's.
+function M.drop_is_mine(unit, mine, current, pad, own_pads)
 	if unit == nil then return false end
 	if mine ~= nil and unit == mine then return true end
+	if pad ~= nil and own_pads and not own_pads[pad] then return false end
 	for _, u in ipairs({ mine, current }) do
 		if u ~= nil and deathcam.living(u) then return false end
 	end
 	return true
+end
+
+-- Whether Windows has the game's window in front. A game started while another window was in front
+-- can answer true to Window.has_focus until it is switched to and away twice, and the view would hold
+-- the mouse in the middle of the screen over the other window. Asked of Windows itself through LuaJIT's
+-- FFI (GetForegroundWindow, its process against this one); true when FFI can't tell.
+local foreground_fn = nil
+function M.os_foreground()
+	if foreground_fn == nil then
+		foreground_fn = false
+		pcall(function()
+			local ok, ffi = pcall(require, "ffi")
+			if not (ok and type(ffi) == "table") then
+				local loaded = package and package.loaded
+				ffi = type(loaded) == "table" and loaded.ffi or nil
+			end
+			if type(ffi) ~= "table" or ffi.os ~= "Windows" then return end
+			pcall(ffi.cdef, [[
+				void *GetForegroundWindow(void);
+				unsigned long GetWindowThreadProcessId(void *window, unsigned long *pid);
+				unsigned long GetCurrentProcessId(void);
+			]])
+			local user32 = ffi.load("user32")
+			local kernel32 = ffi.load("kernel32")
+			local mine = kernel32.GetCurrentProcessId()
+			local pid = ffi.new("unsigned long[1]")
+			foreground_fn = function()
+				local w = user32.GetForegroundWindow()
+				if w == nil then return false end
+				pid[0] = 0
+				user32.GetWindowThreadProcessId(w, pid)
+				return pid[0] == mine
+			end
+		end)
+	end
+	if not foreground_fn then return true end
+	local ok, front = pcall(foreground_fn)
+	return not ok or front
+end
+
+function M.has_focus()
+	local window = g("Window")
+	if window and window.has_focus and not window.has_focus() then return false end
+	return M.os_foreground()
 end
 
 -- Answers the snapshot kept in M.input.
@@ -138,10 +200,12 @@ function M.read_input(self, unit, ctx, shared, dt)
 			if ok then hud = h end
 		end
 	end
-	local window = g("Window")
-	local focused = not (window and window.has_focus) or window.has_focus()
+	-- The window focus matters to the mouse only, which the view holds in the middle of the screen. The
+	-- game reads a pad whatever window is in front, and so does the view: split-screen tools such as
+	-- Nucleus Co-op run one game window per player, and only one of them is ever in front.
+	local focused = not kbm or M.has_focus()
 	local active = type(data) == "table" and data.is_active and st.has_focus
-	local look = active and focused and not st.character_input_disabled and hud ~= "map" and not st.show_menu_cursor
+	local look = active and focused and not slot.menu and not st.character_input_disabled and hud ~= "map" and not st.show_menu_cursor
 		and not st.mouse_aim_disabled and true or false
 	local fire = active and type(data.fire_button) == "number" and data.fire_button >= 0.5 or false
 	local throw = active and type(data.throw) == "number" and data.throw > 0.1 or false
@@ -150,8 +214,10 @@ function M.read_input(self, unit, ctx, shared, dt)
 	-- with it (controller_settings.lua: left_trigger is "throw"), so while it aims, the reload button
 	-- throws instead (M.pad_buttons). left_trigger and reload_button are the held values the game's pad
 	-- interface answers each frame.
+	-- In a vehicle the left trigger keeps its own work: the second gun, or the way back.
 	local pad_aim, pad_throw = nil, nil
-	if active and not kbm then
+	local riding = M.ride.kind ~= nil
+	if active and not kbm and not riding then
 		local lt = type(data.left_trigger) == "number" and data.left_trigger or 0
 		if lt > 0.1 then
 			aiming = true
@@ -160,14 +226,44 @@ function M.read_input(self, unit, ctx, shared, dt)
 			throw = pad_throw > 0.1
 		end
 	end
+	-- A tap of the left stick while aiming swaps the shoulder. The right stick's click was the swap until
+	-- 1.2.4, but players bind melee there. The game's pad layout reads the left stick's click as
+	-- sprint_button, held, and latches sprint_pressed from its press (FilterSticky, controller_settings.lua);
+	-- a sprint isn't wanted while aiming, so a click that starts while aiming doesn't sprint (M.hold_sprint).
+	-- The swap comes when the button lets go within M.TAP seconds, pressed and let go while aiming.
+	local swap = false
+	if active and not kbm then
+		local held = type(data.sprint_button) == "number" and data.sprint_button > 0.5 or data.sprint_button == true
+		if held then
+			if M.stick_held == nil then
+				M.stick_aimed = pad_aim == true or riding
+				M.calm_sprint = M.stick_aimed
+			end
+			M.stick_held = (M.stick_held or 0) + (dt or 0)
+		else
+			swap = look and (pad_aim == true or riding) and M.stick_aimed == true and M.stick_held ~= nil and M.stick_held <= M.TAP or false
+			M.stick_held = nil
+		end
+	end
 	local stick = nil
 	if active and not kbm and data.aim then
 		local ok, x, y = pcall(function() return data.aim.x, data.aim.y end)
 		if ok then stick = { x = x or 0, y = y or 0 } end
 	end
 	M.input = { frame = M.frame, unit = unit, ctx = ctx, kbm = kbm, look = look, fire = fire, throw = throw,
-		aiming = aiming, stick = look and stick or nil, shared = shared, dt = dt, pad_aim = pad_aim, pad_throw = pad_throw }
+		aiming = aiming, stick = look and stick or nil, shared = shared, dt = dt, pad_aim = pad_aim, pad_throw = pad_throw,
+		swap = swap, confused = M.confused(st), map = hud == "map" }
 	return M.input
+end
+
+-- Whether the controls are turned around: an Illuminate confusion (StatusSettings confuse,
+-- invert_move_confuse, switch_move_aim_confuse) queues "change_controls" on the input, which keeps an
+-- input_filter whose invert list flips move and aim, or whose switch swaps them, until "reset_controls".
+-- The game flips its own output only; the camera turns the other way too.
+function M.confused(st)
+	local f = type(st) == "table" and st.input_filter
+	if type(f) ~= "table" then return false end
+	return (type(f.invert) == "table" and next(f.invert) ~= nil) or (type(f.switch) == "table" and next(f.switch) ~= nil) or false
 end
 
 -- While a pad aims with the left trigger (M.read_input), the character input the game queues throws
@@ -179,6 +275,31 @@ function M.pad_buttons(data, input)
 	data.throw_amount = amount
 	data.reload = false
 	return true
+end
+
+-- After a left stick click that started while a pad aimed (M.read_input), the sprint the game takes from
+-- it is held back until the game lets it go: at once for a held sprint, when the latch ends for a
+-- latched one. A click outside aim sprints as the game has it.
+function M.hold_sprint(data, input)
+	if type(data) ~= "table" or not M.calm_sprint or not input or input.kbm then return false end
+	if not data.sprint then
+		if not M.stick_held then M.calm_sprint = false end
+		return false
+	end
+	data.sprint, data.sprint_amount = false, 0
+	return true
+end
+
+-- The swap key, or a click of the left stick while aiming: the other shoulder on foot, in a vehicle the next of
+-- left, middle and right.
+function M.swap_shoulder(state)
+	if state.vehicle then
+		if not M.ride.kind then return end
+		M.ride.side = rig.next_vehicle_side(M.ride.side)
+		M.vehicle_sides[M.ride.kind] = M.ride.side
+		return
+	end
+	M.view.side = -M.view.side
 end
 
 -- Why the view stays top-down now, or nil when the shoulder camera can steer it.
@@ -221,11 +342,43 @@ function M.target(env, avatar)
 	return avatar, nil
 end
 
+-- Where the Helldiver is drawn this frame. The camera runs in the game's update, after the mover has
+-- moved (MoverComponent.update_masters, Mover.move), but the engine moves the unit's root to the mover
+-- only in the scene update that follows: Unit.world_position answered the frame before, so the camera
+-- trailed the Helldiver by one frame of movement, more on a long frame, and the Helldiver seemed to
+-- shake when frame times jumped (probe 2026-11-20: root and Hud.update equal, the mover one frame
+-- ahead, the next frame's root equal to it, and after the scene update the root equals the mover).
+-- The mover's own position, when the unit has one; the root otherwise.
+function M.body_position(unit)
+	local U, Mv = g("Unit"), g("Mover")
+	if Mv and Mv.position and U.mover then
+		local ok, p = pcall(function()
+			local m = U.mover(unit)
+			return m and Mv.position(m)
+		end)
+		if ok and p then return p end
+	end
+	return U.world_position(unit, 0)
+end
+
 -- Whether the Helldiver is in a dive: the dive sets is_dodging in the health state until the body lands.
 function M.diving(avatar)
 	local EA = g("EntityAux")
 	local ok, hs = pcall(EA.state, avatar, "health")
 	return ok and type(hs) == "table" and hs.is_dodging == true
+end
+
+-- Whether the Helldiver holds the support weapon (the inventory's support_weapon is the one in hand).
+function M.holding_support(avatar)
+	local EA = g("EntityAux")
+	local inv = nil
+	for _, get in ipairs({ EA.state_master, EA.state }) do
+		if not inv and type(get) == "function" then
+			local ok, s = pcall(get, avatar, "inventory")
+			if ok and type(s) == "table" then inv = s end
+		end
+	end
+	return inv ~= nil and inv.support_weapon ~= nil and inv.support_weapon == inv.current_weapon
 end
 
 -- Whether the Helldiver is down and crawling.
@@ -242,6 +395,23 @@ function M.sprinting(avatar)
 	if not ok or type(cs) ~= "table" then return false end
 	local sprint, sub_sprint = g("CharacterStateSprint"), g("CharacterSubstateSprint")
 	return (sprint ~= nil and cs.current_state == sprint) or (sub_sprint ~= nil and cs.current_substate == sub_sprint)
+end
+
+-- How far a jump pack lifts the Helldiver now, in metres, or 0. The jump moves the root along the
+-- ground from start to target (CharacterStateJump.update, jump_state 4) and the height comes only from
+-- the animation "jumppack_jump", so the hips show it: their height over the root, less the height
+-- they have standing (rest, measured while not jumping; nil until then).
+M.JUMP_STATES = { [4] = true, [5] = true }
+function M.jump_lift(avatar, root_z, rest)
+	local EA, U = g("EntityAux"), g("Unit")
+	local ok, cs = pcall(EA.state_master, avatar, "character")
+	local jump = g("CharacterStateJump")
+	local jumping = ok and type(cs) == "table" and jump ~= nil and cs.current_state == jump and M.JUMP_STATES[cs.jump_state]
+	local hips = nil
+	if U.has_node and U.has_node(avatar, "hips") then hips = U.world_position(avatar, U.node(avatar, "hips")).z - root_z end
+	if not jumping then return 0, hips end
+	if not (hips and rest) then return 0, nil end
+	return math.max(0, hips - rest), nil
 end
 
 -- Whether the Helldiver is still in the drop cutscene: the Hellpod holds the aim until they climb out.
@@ -373,6 +543,41 @@ function M.set_mode(env, mode)
 	M.body.yaw, M.body.turning = nil, false
 end
 
+-- Whether the map is open (Obsidian API), false when the API can't tell.
+function M.map_open(env)
+	local map = env.api and env.api.map
+	if not (map and map.is_open) then return false end
+	local ok, open = pcall(map.is_open)
+	return ok and open and true or false
+end
+
+-- The fire and throw a vehicle reads from its driver's input (VehicleComponent takes the input
+-- component's output_table as input_data), cleared: a click that places a map marker doesn't fire
+-- the vehicle's guns.
+function M.hold_fire(st)
+	local out = type(st) == "table" and st.output_table
+	if type(out) ~= "table" then return end
+	out.fire_amount, out.fire, out.fire_auto = 0, false, false
+	out.throw_amount, out.throw = 0, false
+end
+
+-- The hidden Windows cursor is held at the middle of the window (src/cursor.lua) while the mouse turns
+-- the view in a mission, so a click never lands outside a windowed game. The game's aiming cursor
+-- stays hidden: Windows draws it where the mouse is, and the engine lets go of the hold every frame
+-- (probe 2026-11-25: the clip is the whole window again before each camera update, also with the
+-- game's own clip off), so at a low frame rate it slid with the mouse and jumped back each frame. The
+-- crosshair is drawn in the frame instead (src/crosshair.lua), with the game's images and steps.
+-- M.held is decided after each frame's pose.
+M.held = false
+
+function M.hold_wanted(env, cm)
+	local state, input = env.state, M.input
+	if not (state.active and not M.watching and not M.hanging) then return false end
+	if not (input and input.kbm and input.look and not input.riding and M.frame - input.frame <= 4) then return false end
+	if type(cm) ~= "table" or cm.state ~= "follow" then return false end
+	return cursor.available()
+end
+
 -- The cursors of the game's aim, which the shoulder view keeps out of the window.
 M.GAME_CURSORS = { ["hud/cursors/game"] = true, ["hud/cursors/game_inactive"] = true }
 
@@ -411,15 +616,33 @@ end
 -- from the flow callback camera_particles_start). The game links each to the camera unit once, sized
 -- for its own top-down field of view; under the wider shoulder view it covers only the middle of the
 -- screen. While the shoulder view draws, each is linked again, widened by how much wider the view is.
--- name -> { aspect = the game's own x stretch, scale = the scale it was linked at }
+-- name -> { aspect = the game's own x stretch, scale = the scale it was linked at, effect and stretch as
+-- the game asked for it }. A view past the first has the copies of src/split_fx.lua here.
 M.particles = {}
--- How far past the edges of the screen the widened ones reach: a full-screen tint drawn a little
--- bigger than the screen shows no border, and one drawn a little smaller does.
-M.PARTICLE_MARGIN = 1.5
+-- How far past the edges of the screen the widened ones reach. 1 draws them as the game draws them in
+-- the top-down view (an alarm's red frame sits just inside the edges there too); 1.5 put the alarm's
+-- frame past the edges or, pulled in, nearer than the near clip, so it didn't show (probe 2026-11-18).
+M.PARTICLE_MARGIN = 1
 
 function M.particle_scale(view_fov, game_fov)
 	if type(view_fov) ~= "number" or type(game_fov) ~= "number" or game_fov <= 0 then return 1 end
 	return math.tan(view_fov / 2) / math.tan(game_fov / 2)
+end
+
+-- How the link widens them: "pull" brings the effect nearer the camera by the scale (y is the camera's
+-- forward), which grows the places and the sprites of the particles alike, as the view would see a
+-- larger effect; "spread" stretches the places across the view only, which leaves each sprite as big
+-- as it was. The alarm sits a few centimetres in front of the camera, so a pull past PULL_MAX takes it
+-- nearer than the near clip (0.05 m): the widening past that is spread.
+M.PARTICLE_FIT = "pull"
+M.PULL_MAX = 1.3
+
+-- The x, y and z scale of the link for a widening of `scale`.
+function M.particle_axes(aspect, scale, fit)
+	if (fit or M.PARTICLE_FIT) == "spread" then return aspect * scale, 1, scale end
+	local pull = math.min(scale, M.PULL_MAX)
+	local rest = scale / pull
+	return aspect * rest, 1 / pull, rest
 end
 
 local function relink(cm, name, info, scale)
@@ -431,16 +654,27 @@ local function relink(cm, name, info, scale)
 	end
 	local world = world_of(cm)
 	local m = M4.identity()
-	M4.set_element(m, 1, 1, info.aspect * scale)
-	M4.set_element(m, 3, 3, scale)
+	local sx, sy, sz
+	if scale == 0 then sx, sy, sz = 1e-4, 1e-4, 1e-4 else sx, sy, sz = M.particle_axes(info.aspect, scale) end
+	M4.set_element(m, 1, 1, sx)
+	M4.set_element(m, 2, 2, sy)
+	M4.set_element(m, 3, 3, sz)
 	W.link_particles(world, id, cm.viewport.camera_unit, 0, m, "destroy")
 	info.scale = scale
 end
 
+-- Links an effect to the camera as the game does (src/split_fx.lua, for the copies of the other views).
+function M.link_particle(cm, name) relink(cm, name, M.particles[name], 1) end
+
 -- Each frame of the shoulder view: view_fov in radians. scale 1 puts them back as the game had them.
+-- With M.hide_alarm (the Alarm effect option, src/alarm.lua), the game's alarm overlay is linked at a
+-- scale of nothing while the shoulder view draws, as the mod draws its own; the top-down view (view_fov
+-- nil) puts it back.
+M.hide_alarm = false
 function M.fit_particles(cm, view_fov)
-	local scale = view_fov and M.particle_scale(view_fov, cm.fov) * M.PARTICLE_MARGIN or 1
+	local wide = view_fov and M.particle_scale(view_fov, cm.fov) * M.PARTICLE_MARGIN or 1
 	for name, info in pairs(M.particles) do
+		local scale = (view_fov and info.alarm and M.hide_alarm) and 0 or wide
 		if math.abs((info.scale or 1) - scale) > 0.005 then
 			local ok = pcall(relink, cm, name, info, scale)
 			if not ok then M.particles[name] = nil end
@@ -456,7 +690,7 @@ function M.release(env, cm)
 	state.watching, M.watching = false, false
 	env.view = nil
 	smooth.pivot, smooth.length, smooth.aim, smooth.target, smooth.side, smooth.dive = nil, nil, 0, nil, nil, 0
-	smooth.down, smooth.sprint = 0, 0
+	smooth.down, smooth.sprint, smooth.speed, smooth.last_p = 0, 0, nil, nil
 	state.sprint_fade = 1
 	M.body.yaw, M.body.turning = nil, false
 	pcall(M.show_head, env)
@@ -476,7 +710,38 @@ function M.release(env, cm)
 	end
 	saved_near = nil
 	if type(cm) == "table" and cm.viewport then pcall(M.fit_particles, cm, nil) end
+	local cursors = g("CursorManager")
+	if type(cursors) == "table" and M.has_mouse() then
+		local ok, was = pcall(M.give_cursor_back, cursors)
+		if ok and was and M.cursor_logs < 10 then
+			M.cursor_logs = M.cursor_logs + 1
+			env.log("Eyes of Liberty: game cursor given back (" .. was .. ")")
+		end
+	end
+	if M.held then
+		M.held = false
+		cursor.hold(false)
+	end
 	for _, fn in ipairs(env.on_release) do pcall(fn, cm) end
+end
+
+M.cursor_logs = 0
+
+-- The game's cursor as the top-down view expects it after the shoulder view: no step between two
+-- cursors left half done, and hidden through CursorManager itself, so the game's next
+-- set_cursor/set_show_cursor (input_component.lua, idle and aiming) draws it again. Answers what was
+-- there, for the log.
+function M.give_cursor_back(cursors)
+	local was = tostring(cursors.current_cursor) .. ", next " .. tostring(cursors.next_cursor) .. ", shown " .. tostring(cursors.shown)
+	if cursors.next_cursor ~= nil then
+		cursors.current_cursor = cursors.next_cursor
+		cursors.next_cursor, cursors.cursor_transition_timer, cursors.cursor_transition_index = nil, nil, nil
+	end
+	if cursors.set_show_cursor then
+		cursors.shown = true
+		cursors:set_show_cursor(false)
+	end
+	return was
 end
 
 local function quiet() end
@@ -501,6 +766,7 @@ end
 
 -- The reasons to stay top-down that a death explains: the dead Helldiver reads no input, or is gone.
 M.DEATH_WHY = { no_input = true, no_avatar = true }
+M.RIDE_PITCH = -20    -- degrees: the extraction ride looks at least this far down when it starts
 M.watching = false
 
 -- Whether the mouse may turn the death cam: the window has focus and no menu cursor is up (the game's
@@ -512,8 +778,9 @@ function M.watch_look()
 		local ok, alive = pcall(U.alive, input.unit)
 		if ok and alive and not input.look then return false end
 	end
-	local window = g("Window")
-	if window and window.has_focus and not window.has_focus() then return false end
+	-- A controller of split screen turns the view whatever the mouse is doing.
+	if not M.has_mouse() then return not slot.menu end
+	if not M.has_focus() then return false end
 	local cursors = g("CursorManager")
 	if type(cursors) == "table" and cursors.is_shown then
 		local ok, shown = pcall(cursors.is_shown, cursors)
@@ -524,6 +791,7 @@ end
 
 -- The clicks that browse the allies this frame: 1 for the right button, -1 for the left.
 function M.watch_clicks()
+	if not M.has_mouse() then return 0 end
 	local mouse = g("Mouse")
 	if not (mouse and mouse.pressed and mouse.button_index) then return 0 end
 	local ok, step = pcall(function()
@@ -562,6 +830,11 @@ function M.watch_frame(env, cm, dt, w, look)
 		return false
 	end
 	local view = M.view
+	if w.ride and not w.turned then
+		-- The ride starts looking down on the shuttle from a little higher than the shoulder view.
+		w.turned = true
+		view.pitch = math.min(view.pitch or rig.START_PITCH, M.RIDE_PITCH)
+	end
 	if view.yaw == nil then
 		local f = deathcam.point(w.body) and g("Quaternion").forward(U.world_rotation(w.body, 0))
 		view.yaw, view.pitch = f and rig.yaw_of(f) or 0, rig.START_PITCH
@@ -585,13 +858,18 @@ function M.watch_frame(env, cm, dt, w, look)
 	smooth.pivot = rig.follow_pivot(smooth.pivot, want, dt)
 	local distance
 	if kind then distance = config.get("vehicle_distance") or 7
+	elseif w.ride then distance = deathcam.RIDE_DISTANCE
 	else distance = (config.get("foot_distance") or 3) + (target and 0 or deathcam.BACK) end
 	local fov, side
+	distance = distance * (slot.far or 1)
 	distance, fov, side = rig.lens({ distance = distance, side = 0, vehicle = kind,
 		fov = kind and (config.get("vehicle_fov") or 70) or (config.get("foot_fov") or 70) })
 	local world, proxy = world_of(cm)
 	local _, dir, full = rig.place(smooth.pivot, view.yaw, view.pitch, distance, side)
-	local hit = M.clear_length(g("World").physics_world(world), smooth.pivot, dir, full)
+	-- The ride's pivot sits inside the shuttle, whose own collision would pull the camera in: the ride
+	-- camera stays at full distance, outside it.
+	local hit = nil
+	if not w.ride then hit = M.clear_length(g("World").physics_world(world), smooth.pivot, dir, full) end
 	smooth.length = rig.follow_length(smooth.length, rig.pull_in(full, hit), dt)
 	local position = rig.add(smooth.pivot, dir, smooth.length)
 	local sx, sy = shake.offset(dt, shake.factor(config.get("camera_shake")))
@@ -600,18 +878,72 @@ function M.watch_frame(env, cm, dt, w, look)
 		position = { x = position.x + r.x * sx + u.x * sy, y = position.y + r.y * sx + u.y * sy, z = position.z + u.z * sy }
 	end
 	state.dropping = false
+	-- On this player's own body, before the camera moves to an ally, pings still go out (src/ping.lua).
+	local own = not (w.ally or w.ride or w.last_ally)
 	return M.apply(env, cm, dt, { position = position, pitch = view.pitch, fov = fov, avatar = nil, target = followed,
-		kind = kind, world = world, proxy = proxy, ground = want.z, watching = true })
+		kind = kind, world = world, proxy = proxy, ground = want.z, watching = true, own_body = own })
+end
+
+-- The pads of this player: the main pad and the keyboard's.
+function M.own_pads()
+	local out = {}
+	if slot.on then
+		if slot.pad ~= nil then out[slot.pad] = true end
+		return out
+	end
+	local kbm = rawget(_G, "KEYBOARD_MOUSE_PAD_NUMBER")
+	if kbm ~= nil then out[kbm] = true end
+	local settings = g("GameSettings")
+	local ok, main = pcall(function() return settings.get_main_pad_number() end)
+	if ok and main ~= nil then out[main] = true end
+	return out
+end
+
+-- The camera hanging in the sky over the squad's first pod, before this player's own drops in
+-- (src/pod.lua hang). Gives up after HANG_MAX seconds, or in another world.
+M.hang = nil
+M.hanging = false
+M.HANG_MAX = 20
+
+-- One frame of the hanging camera. Answers false when there is none.
+function M.hang_frame(env, cm, dt)
+	local h = M.hang
+	if not h then return false end
+	local world, proxy = world_of(cm)
+	h.world = h.world or world
+	h.t = h.t + math.max(0, dt or 0)
+	if h.world ~= world or h.t > M.HANG_MAX or env.config.get("hellpod_camera") == false then
+		M.hang = nil
+		return false
+	end
+	local view = M.view
+	if view.yaw == nil then view.yaw, view.pitch = 0, rig.START_PITCH end
+	M.mouse_delta(false)
+	local position, pitch = pod.hang_pose(h, view.yaw)
+	h.at = position
+	smooth.pivot = { x = h.anchor.x, y = h.anchor.y, z = h.anchor.z }
+	smooth.target, smooth.length = nil, nil
+	local state = env.state
+	state.aiming, state.firing, state.crosshair, state.sprint_fade = false, false, nil, 1
+	state.dropping = true
+	M.last_why = nil
+	M.hanging = true
+	local fov = env.config.get("foot_fov") or 70
+	return M.apply(env, cm, dt, { position = position, pitch = pitch, fov = fov, avatar = nil, target = nil,
+		kind = nil, world = world, proxy = proxy, ground = h.anchor.z, watching = true })
 end
 
 -- One frame of the shoulder camera, after the game's own update.
 function M.drive(env, cm, dt)
 	local state, config = env.state, env.config
+	M.hanging = false
 	local why = M.blocked(env, cm)
 	-- This player's Helldiver is dead: the death cam (src/deathcam.lua) watches the body, then allies.
 	-- It stays in the client part: with the game's shared top-down screen, a dead player sees the whole
 	-- squad anyway, so watching an ally shows nothing the game doesn't.
-	if config.get("death_cam") == false then
+	deathcam.dead_on = config.get("death_cam") ~= false
+	deathcam.ride_on = config.get("extraction_camera") ~= false
+	if not (deathcam.dead_on or deathcam.ride_on) then
 		deathcam.reset()
 	elseif why == nil or M.DEATH_WHY[why] then
 		local ok, w, look = pcall(M.watch_step, env, cm, dt)
@@ -628,6 +960,15 @@ function M.drive(env, cm, dt)
 			end
 		end
 	end
+	-- Before this player's pod, the camera hangs over the squad's first one.
+	if why and M.DEATH_WHY[why] and M.hang and not deathcam.watch then
+		local ok, drew = pcall(M.hang_frame, env, cm, dt)
+		if ok and drew then return true end
+		if not ok and not M.warned.hang then
+			M.warned.hang = true
+			env.log("Eyes of Liberty: hellpod wait: " .. tostring(drew))
+		end
+	end
 	if why then
 		if state.active and M.dropped < 20 then
 			M.dropped = M.dropped + 1
@@ -638,15 +979,17 @@ function M.drive(env, cm, dt)
 			obsidian.toast("Eyes of Liberty stays off: Third Person Camera is installed.", 8)
 			env.log("Third Person Camera found (HD2CAM_OVERLAY); staying off")
 		elseif why == "shared" and M.last_why ~= "shared" then
-			-- Players on one computer share one screen, which only the top-down camera can show.
-			obsidian.toast(M.SHARED_TEXT, 8)
+			-- Players on one computer share one screen, which only the top-down camera can show. With split screen it
+			-- is for the length of a menu for everybody, and needs no word.
+			M.told_shared = not (env.splits and env.splits())
+			if M.told_shared then obsidian.toast(M.SHARED_TEXT, 8) end
 			env.log("Eyes of Liberty: off while players share this computer")
 		end
 		M.last_why = why
 		M.release(env, cm)
 		return false
 	end
-	if M.last_why == "shared" then obsidian.toast(M.BACK_TEXT, 4) end
+	if M.last_why == "shared" and M.told_shared then obsidian.toast(M.BACK_TEXT, 4) end
 	M.last_why = nil
 	local input = M.input
 	local avatar = input.unit
@@ -668,14 +1011,18 @@ function M.drive(env, cm, dt)
 	local zoom = 1 + (rig.AIM_FOV - 1) * aim_t
 	-- The Hellpod holds the aim until the Helldiver climbs out.
 	local locked = M.drop ~= nil and M.drop.avatar == avatar and M.in_pod(avatar)
-	local first = M.mode == "first" and not kind
-	if input.look and not locked and M.frame - input.frame <= 4 then
+	-- Split screen keeps third person: the arms are one rig, for one view.
+	local first = M.mode == "first" and not kind and not slot.on
+	state.first = first
+	if input.look and not locked and slot.shared.view_held ~= avatar and M.frame - input.frame <= 4 then
 		rig.look(view, M.mouse_delta(true), input.stick, { speed = config.get("look_speed") or 1, invert = config.get("invert_y"),
-			zoom = zoom, dt = dt, pitch_min = first and rig.FP_PITCH_MIN or nil, pitch_max = first and rig.FP_PITCH_MAX or nil })
+			zoom = zoom, dt = dt, confused = input.confused,
+			pitch_min = first and rig.FP_PITCH_MIN or nil, pitch_max = first and rig.FP_PITCH_MAX or nil })
 	else
 		M.mouse_delta(false) -- drop what moved while the view didn't take it
 	end
 	smooth.aim = rig.ease(smooth.aim, (input.aiming and not kind) and 1 or 0, 12, dt)
+	smooth.support = rig.ease(smooth.support or 0, (not kind and M.holding_support(avatar)) and 1 or 0, 12, dt)
 	state.aiming = input.aiming and not kind and true or false
 	-- Fire or a throw held: the game shows the aiming cursor for these too.
 	state.firing = (input.fire or input.throw) and true or false
@@ -691,6 +1038,7 @@ function M.drive(env, cm, dt)
 	end
 	local wanted_side = kind and M.ride.side or view.side
 	smooth.side = smooth.side and rig.ease(smooth.side, wanted_side, rig.SWAP_RATE, dt) or wanted_side
+	M.side_now = smooth.side -- the shoulder, easing from -1 to 1 during a swap (src/ammobar.lua)
 	local diving = not kind and config.get("dive_camera") ~= false and M.diving(avatar)
 	smooth.dive = rig.ease(smooth.dive, diving and 1 or 0, diving and rig.DIVE_IN or rig.DIVE_OUT, dt)
 	-- Down and crawling: the camera comes low, near the ground, and backs away.
@@ -702,7 +1050,16 @@ function M.drive(env, cm, dt)
 	state.sprint_fade = 1 - smooth.sprint
 	shake.sprint.level = smooth.sprint
 
-	local p = U.world_position(target, 0)
+	local p = kind and U.world_position(target, 0) or M.body_position(target)
+	-- How fast the Helldiver moves over the ground, eased, for the pace of the sprint sway.
+	local last = smooth.last_p
+	if last and dt > 0 then
+		local dx, dy = p.x - last.x, p.y - last.y
+		local speed = math.sqrt(dx * dx + dy * dy) / dt
+		if speed < 30 then smooth.speed = rig.ease(smooth.speed or speed, speed, 8, dt) end
+	end
+	smooth.last_p = { x = p.x, y = p.y }
+	shake.sprint.pace = shake.pace_of(smooth.speed)
 	local world, proxy = world_of(cm)
 	local position, fov
 	if first then
@@ -719,17 +1076,39 @@ function M.drive(env, cm, dt)
 		M.body.yaw, M.body.turning = nil, false
 		-- Pivot and lens. The ship has a distance of its own: the bridge is small.
 		local lift = tonumber(config.get("camera_height")) or 0
-		local want = { x = p.x, y = p.y, z = p.z + rig.height(kind, smooth.side, smooth.dive, smooth.down) + lift }
+		-- A jump pack's flight lifts the camera with the Helldiver.
+		local jumped = 0
+		if not kind then
+			local ok, up, standing = pcall(M.jump_lift, avatar, U.world_position(avatar, 0).z, smooth.hips_rest) -- hips and root of the same frame
+			if ok then
+				jumped = up
+				if standing and smooth.dive < 0.01 and smooth.down < 0.01 then
+					smooth.hips_rest = smooth.hips_rest and rig.ease(smooth.hips_rest, standing, 4, dt) or standing
+				end
+			end
+		end
+		local want = { x = p.x, y = p.y, z = p.z + rig.height(kind, smooth.side, smooth.dive, smooth.down) + lift + jumped }
 		smooth.pivot = rig.follow_pivot(smooth.pivot, want, dt)
 		local distance
 		if kind then distance = config.get("vehicle_distance") or 7
 		elseif cm.state == "follow_menu" then distance = config.get("ship_distance") or 2
-		else distance = config.get("foot_distance") or 3 end
+		else
+			distance = config.get("foot_distance") or 3
+			-- Scroll camera distance: the wheel sets the distance on foot, eased toward it.
+			if config.get("scroll_distance") == true then
+				local wheel = (input.look and input.kbm) and M.wheel() or 0
+				M.zoom.want = M.zoom_step(M.zoom.want or distance, wheel)
+				M.zoom.now = M.zoom.now and rig.ease(M.zoom.now, M.zoom.want, M.ZOOM_RATE, dt) or M.zoom.want
+				distance = M.zoom.now
+			end
+		end
 		local side
+		distance = distance * (slot.far or 1)
 		distance, fov, side = rig.lens({
 			distance = distance,
 			fov = kind and (config.get("vehicle_fov") or 70) or (config.get("foot_fov") or 70),
-			side = smooth.side, aim = smooth.aim, dive = smooth.dive, down = smooth.down, vehicle = kind })
+			side = smooth.side, aim = smooth.aim, dive = smooth.dive, down = smooth.down, vehicle = kind,
+			shoulder = config.get("side_distance"), support = smooth.support })
 		local _, dir, full = rig.place(smooth.pivot, view.yaw, view.pitch, distance, side)
 
 		-- Walls and rocks pull the camera in.
@@ -752,6 +1131,12 @@ function M.drive(env, cm, dt)
 		local w = pod.blend(drop)
 		local pod_at, pod_pitch = pod.pose(drop, view.yaw)
 		position, pitch = pod.mix(pod_at, pod_pitch, position, view.pitch, w)
+		-- From where the camera hung over the squad's first pod, over to this one.
+		if drop.from then
+			local k = pod.snap(drop)
+			if k >= 1 then drop.from = nil
+			else position = pod.mix(drop.from, pitch, position, pitch, k) end
+		end
 		state.dropping = w < 1
 	end
 
@@ -775,9 +1160,20 @@ function M.apply(env, cm, dt, pose)
 	local state, view = env.state, M.view
 	local Q, V3, C = g("Quaternion"), g("Vector3"), g("Camera")
 	local position, pitch, fov, world, proxy = pose.position, pose.pitch, pose.fov, pose.world, pose.proxy
+	-- An explosion's kick (src/kick.lua): a roll about the view, a tip up and a lift, scaled by the
+	-- Camera shake option. The tip and lift reach the aim too, so the crosshair stays where shots go.
+	local roll = 0
+	if not pose.watching then
+		local kr, kp, kl = kick.step(dt, shake.factor(env.config.get("camera_shake")))
+		roll, pitch = kr, pitch + kp
+		position = { x = position.x, y = position.y, z = position.z + kl }
+	else
+		kick.clear()
+	end
 	-- Apply.
 	local cam, cam_unit = cm.viewport:get_camera(), cm.viewport.camera_unit
 	local rotation = Q.multiply(Q(V3(0, 0, 1), math.rad(view.yaw)), Q(V3(1, 0, 0), math.rad(pitch)))
+	if roll ~= 0 then rotation = Q.multiply(rotation, Q(V3(0, 1, 0), math.rad(roll))) end
 	C.set_local_position(cam, cam_unit, V3(position.x, position.y, position.z))
 	C.set_local_rotation(cam, cam_unit, rotation)
 	C.set_vertical_fov(cam, math.rad(fov))
@@ -796,12 +1192,13 @@ function M.apply(env, cm, dt, pose)
 		pcall(scatter.move_observer, cm.scatter_system, cm.observer_id, V3(smooth.pivot.x + f.x * 20, smooth.pivot.y + f.y * 20, pose.ground + 10))
 	end
 	local tw, M4 = g("TimpaniWorld"), g("Matrix4x4")
-	if tw and M4 and cm.timpani_world then
+	if tw and M4 and cm.timpani_world and slot.k == 1 then
 		pcall(tw.set_listener, cm.timpani_world, 0, M4.from_quaternion_position(rotation, V3(position.x, position.y, position.z)))
 	end
 
 	env.view = { position = position, forward = forward, yaw = view.yaw, pitch = pitch, fov = fov, pivot = smooth.pivot,
-		avatar = pose.avatar, target = pose.target, vehicle = pose.kind, world = world, camera = cam, watching = pose.watching, first = pose.first }
+		avatar = pose.avatar, target = pose.target, vehicle = pose.kind, world = world, camera = cam, watching = pose.watching,
+		own_body = pose.own_body, first = pose.first }
 	state.active = true
 	state.vehicle = pose.kind ~= nil and not pose.watching
 	state.watching = pose.watching and true or false
@@ -816,10 +1213,38 @@ function M.apply(env, cm, dt, pose)
 	return true
 end
 
+-- Scroll camera distance. M.zoom: want, the distance the wheel asks for; now, the eased one. Both
+-- start from the On-foot camera distance option and go back to it when that option changes.
+M.ZOOM_STEP = 0.5     -- metres a wheel notch moves the camera
+M.ZOOM_MIN, M.ZOOM_MAX = 1, 10
+M.ZOOM_RATE = 14      -- ease rate toward the wanted distance: fast, without a jump
+M.zoom = { want = nil, now = nil }
+
+-- The distance after `wheel` notches (up, positive, brings the camera closer), within ZOOM_MIN and
+-- ZOOM_MAX. Wheels that report 120 a notch count as one.
+function M.zoom_step(current, wheel)
+	if type(wheel) ~= "number" or wheel == 0 then return current end
+	local notches = math.abs(wheel) >= 60 and wheel / 120 or wheel
+	return math.max(M.ZOOM_MIN, math.min(M.ZOOM_MAX, current - notches * M.ZOOM_STEP))
+end
+
+-- The mouse wheel this frame, up positive, or 0.
+local wheel_id = nil
+function M.wheel()
+	local mouse = g("Mouse")
+	if not mouse then return 0 end
+	local ok, y = pcall(function()
+		wheel_id = wheel_id or mouse.axis_index("wheel")
+		return mouse.axis(wheel_id).y
+	end)
+	return ok and type(y) == "number" and y or 0
+end
+
 -- Mouse movement since the last frame: { x right, y down the screen } in counts. The cursor is kept near
 -- the middle of the window, so it never reaches the edge of a windowed game.
 local mouse_ids, last_cursor, skip_cursor = nil, nil, false
 function M.mouse_delta(recenter)
+	if not M.has_mouse() then return nil end
 	local mouse = g("Mouse")
 	if not mouse then return nil end
 	local ok, out = pcall(function()
@@ -839,7 +1264,7 @@ function M.mouse_delta(recenter)
 		skip_cursor = false
 		last_cursor = { x = cursor.x, y = cursor.y }
 		local w, h = g("Application").resolution()
-		if recenter and (math.abs(cursor.x - w / 2) > w * 0.1 or math.abs(cursor.y - h / 2) > h * 0.1) then
+		if recenter and M.has_focus() and (math.abs(cursor.x - w / 2) > w * 0.1 or math.abs(cursor.y - h / 2) > h * 0.1) then
 			local cursors = g("CursorManager")
 			if cursors and cursors.set_cursor_position then
 				cursors:set_cursor_position(g("Vector3")(math.floor(w / 2), math.floor(h / 2), 0))
@@ -849,6 +1274,32 @@ function M.mouse_delta(recenter)
 		return d
 	end)
 	return ok and out or nil
+end
+
+-- Before the game's camera update: its shakes of this frame are counted afresh.
+function M.before()
+	shake.game.x, shake.game.y = 0, 0
+end
+
+-- After the game's camera update: this view's camera for the frame. placed: the drawn camera wasn't given
+-- the top-down pose, so it gets it here when the shoulder camera doesn't run. src/split.lua calls it for
+-- each of the other players.
+function M.after(env, cm, dt, placed)
+	M.frame = M.frame + 1
+	local ok, drove = pcall(M.drive, env, cm, dt)
+	if not ok then
+		if not M.warned.drive then
+			M.warned.drive = true
+			env.log("Eyes of Liberty: camera stopped: " .. tostring(drove))
+		end
+		pcall(M.release, env, cm)
+	end
+	if placed and not (ok and drove) then pcall(M.game_pose, cm) end
+	if M.has_mouse() then
+		local got, want = pcall(M.hold_wanted, env, cm)
+		M.held = cursor.hold(got and want or false) and true or false
+	end
+	return ok and drove or false
 end
 
 function M.start(env)
@@ -866,6 +1317,14 @@ function M.start(env)
 	M.set_mode(env, mode)
 	M.view.side = env.config.get("shoulder") == "left" and -1 or 1
 	env.config.on_change("shoulder", function(v) M.view.side = v == "left" and -1 or 1 end)
+	env.config.on_change("foot_distance", function() M.zoom.want, M.zoom.now = nil, nil end)
+	-- Camera mode changed in the pause menu: that mode now, as if the key had picked it.
+	env.config.on_change("camera_mode", function(v)
+		if v ~= "default" and v ~= "third" then return end
+		M.set_mode(env, v)
+		obsidian.storage.set("camera_mode", v)
+		obsidian.storage.set("camera_mode_option", v)
+	end)
 
 	frustum.install(env)
 
@@ -879,9 +1338,17 @@ function M.start(env)
 				local ok, w, h = pcall(function() return self.viewport:window() end)
 				if ok and type(w) == "number" and type(h) == "number" and h > 0 then aspect = (w / h) / 1.777778 end
 			end
-			M.particles[name] = { aspect = aspect, scale = 1 }
+			M.particles[name] = { aspect = aspect, scale = 1, effect = effect, stretch = stretch, alarm = type(effect) == "string" and effect:find("alarm", 1, true) ~= nil }
 		end
 		return unpack(r, 1, r.n)
+	end, env.VIEW)
+	-- The extraction ride: the shuttle this player's Helldiver boards (src/deathcam.lua).
+	obsidian.hook("StateGame", "on_avatar_extract", function(original, self, avatar, shuttle, ...)
+		local cm = g("CameraManager")
+		if type(cm) == "table" and cm.viewport then
+			pcall(function() deathcam.board(avatar, shuttle, (world_of(cm))) end)
+		end
+		return original(self, avatar, shuttle, ...)
 	end, env.VIEW)
 	obsidian.hook("CameraManager", "remove_camera_particle", function(original, self, name, ...)
 		M.particles[name] = nil
@@ -893,26 +1360,40 @@ function M.start(env)
 	local function enter() inside = true end
 	local function leave() inside = false end
 	obsidian.hook("InputComponent", "update_masters", function(original, self, masters, dt, ...)
-		local unit, ctx, shared = M.local_master(masters, env.api)
-		if unit then M.read_input(self, unit, ctx, shared, dt) end
+		local found, unit, ctx, shared = pcall(M.local_master, masters, env.api)
+		if found and unit then
+			found, unit = pcall(function()
+				M.read_input(self, unit, ctx, shared, dt)
+				if M.input.swap and state.active then M.swap_shoulder(state) end
+			end)
+		end
+		if not found and not M.warned.input then
+			M.warned.input = true
+			env.log("Eyes of Liberty: input: " .. tostring(unit))
+		end
 		if not (state.active and M.view.yaw) then return original(self, masters, dt, ...) end
 		if M.input and M.input.look then
 			local st = ctx and ctx.state
 			-- The software cursor the game eases back to the Helldiver after aiming stays away.
 			if st then st.software_cursor_position, st.software_cursor_start_distance = nil, nil end
-			local cursors = g("CursorManager")
+			local cursors = M.has_mouse() and g("CursorManager")
 			if cursors and cursors.is_shown and cursors:is_shown() then cursors:set_show_cursor(false) end
 		end
-		return scoped.around(enter, leave, original, self, masters, dt, ...)
+		local r = scoped.pack(scoped.around(enter, leave, original, self, masters, dt, ...))
+		if state.vehicle and ctx and M.map_open(env) then M.hold_fire(ctx.state) end
+		return unpack(r, 1, r.n)
 	end, env.VIEW)
 
 	-- W moves where the camera looks: the local player's movement, which the game turned by the top-down
 	-- spin, turns on by the difference to the view's yaw (the mover's set_movement, and the movement
-	-- in the character's input, which the Helldiver faces while not aiming).
+	-- in the character's input, which the Helldiver faces while not aiming). Not while the map is open:
+	-- the map pans by that same movement, turned back by the top-down spin only (Hud.handle_map_input),
+	-- so a turned one panned the map the way the view faced instead of up the screen.
 	obsidian.hook("InputComponent", "queue_command_master", function(original, self, unit, component, command, data, ...)
 		local cm = g("CameraManager")
-		if inside and state.active and M.view.yaw and M.input and unit == M.input.unit and type(cm) == "table"
-			and type(cm.follow_spin) == "number" then
+		if inside and ((component == "mover" and command == "set_movement") or (component == "character" and command == "input"))
+			and state.active and M.view.yaw and M.input and unit == M.input.unit and not M.input.map
+			and type(cm) == "table" and type(cm.follow_spin) == "number" and not M.map_open(env) then
 			local turn = rig.spin_of(M.view.yaw) - cm.follow_spin
 			if component == "mover" and command == "set_movement" then
 				rig.turn_flat(data, turn)
@@ -923,8 +1404,6 @@ function M.start(env)
 		return original(self, unit, component, command, data, ...)
 	end, env.VIEW)
 
-	-- A tank's tracks and a vehicle's turn read the driver's movement back through follow_spin: with this
-	-- player's vehicle the only one this machine drives, the view's yaw stands there for that update.
 	-- First person: the body turns with the view (M.turn_body), after the game's facing for the frame.
 	obsidian.hook("CharacterComponent", "update_masters", function(original, self, masters, ...)
 		local r = scoped.pack(original(self, masters, ...))
@@ -938,23 +1417,66 @@ function M.start(env)
 		return unpack(r, 1, r.n)
 	end, env.VIEW)
 
+	-- The driver's sticks for a tank with a controller. The game drives the left track with the left stick and
+	-- the right track with the right one, which turns the view here, so the left stick drives both (rig.tracks).
+	-- The game reads each stick turned back by follow_spin, so the values go in turned by it. Answers the
+	-- output of the input component and what it held, or nil when this isn't such a tank.
+	local function drive_tank(view, spin)
+		if view.vehicle ~= "tank" then return nil end
+		local st = g("EntityAux").state_master(view.avatar, "input")
+		local out = st and st.output_table
+		if type(out) ~= "table" or type(out.movement) ~= "table" then return nil end
+		if st.pad_number == rawget(_G, "KEYBOARD_MOUSE_PAD_NUMBER") then return nil end
+		local move = rig.turn_flat({ x = out.movement.x or 0, y = out.movement.y or 0, z = 0 }, -spin)
+		local left, right = rig.tracks(move.x, move.y)
+		local movement, aim = out.movement, out.aim
+		out.movement = rig.turn_flat({ x = 0, y = left, z = 0 }, spin)
+		out.aim = rig.turn_flat({ x = 0, y = right, z = 0 }, spin)
+		return out, movement, aim
+	end
+
+	-- Whether this player drives the vehicle, not only rides in it: a gunner's view doesn't steer.
+	local function drives(view)
+		local seat = g("EntityAux").state(view.target, "seat")
+		local seated = type(seat) == "table" and seat.seated_units
+		return type(seated) ~= "table" or seated[1] == view.avatar
+	end
+
+	-- A tank's tracks and a vehicle's turn read the driver's movement back through follow_spin: the view's
+	-- yaw stands there while this player's vehicle updates. The other vehicles of this machine (a bot's,
+	-- another local player's) update on their own before it, as the game goes over them one by one.
 	obsidian.hook("VehicleComponent", "update_masters", function(original, self, masters, ...)
-		local cm = g("CameraManager")
+		-- The game's own table, not the one a slot of split screen stands in for it.
+		local cm = rawget(_G, "CameraManager")
 		local view = env.view
 		if not (state.active and state.vehicle and view and type(cm) == "table" and M.view.yaw and type(masters) == "table"
-			and masters[view.target] and next(masters, next(masters)) == nil) then
+			and masters[view.target]) then
 			return original(self, masters, ...)
 		end
-		return scoped.swap(cm, "follow_spin", rig.spin_of(M.view.yaw), original, self, masters, ...)
+		local known, mine = pcall(drives, view)
+		if known and not mine then return original(self, masters, ...) end
+		if next(masters, next(masters)) ~= nil then
+			local rest = {}
+			for unit, ctx in pairs(masters) do
+				if unit ~= view.target then rest[unit] = ctx end
+			end
+			original(self, rest, ...)
+			masters = { [view.target] = masters[view.target] }
+		end
+		local spin = rig.spin_of(M.view.yaw)
+		local ok, out, movement, aim = pcall(drive_tank, view, spin)
+		if not (ok and out) then return scoped.swap(cm, "follow_spin", spin, original, self, masters, ...) end
+		return scoped.around(function() end, function() out.movement, out.aim = movement, aim end,
+			scoped.swap, cm, "follow_spin", spin, original, self, masters, ...)
 	end, env.VIEW)
 
 	-- While the game reads input under the shoulder camera, the aiming cursor stays hidden and in place.
 	obsidian.hook("CursorManager", "set_show_cursor", function(original, self, on, ...)
-		if inside and on and state.active and M.input and M.input.look then return original(self, false, ...) end
+		if inside and on and state.active and M.has_mouse() and M.input and M.input.look then return original(self, false, ...) end
 		return original(self, on, ...)
 	end, env.VIEW)
 	obsidian.hook("CursorManager", "set_cursor_position", function(original, self, ...)
-		if inside and state.active and M.input and M.input.look then return end
+		if inside and state.active and M.has_mouse() and M.input and M.input.look then return end
 		return original(self, ...)
 	end, env.VIEW)
 	-- set_cursor hands the game cursor to the window and counts it as shown, and the steps from the
@@ -962,11 +1484,11 @@ function M.start(env)
 	-- way the hardware cursor came back at the mouse, which the view keeps near the middle. The game
 	-- cursors stay out while the shoulder camera takes the mouse; src/crosshair.lua draws the crosshair.
 	obsidian.hook("CursorManager", "set_cursor", function(original, self, path, ...)
-		if inside and state.active and M.input and M.input.look and M.GAME_CURSORS[path] then return end
+		if inside and state.active and M.has_mouse() and M.input and M.input.look and M.GAME_CURSORS[path] then return end
 		return original(self, path, ...)
 	end, env.VIEW)
 	obsidian.hook("CursorManager", "update", function(original, self, ...)
-		if state.active and (M.watching or (M.input and M.input.look)) and type(self) == "table" then
+		if state.active and M.has_mouse() and (M.watching or (M.input and M.input.look)) and type(self) == "table" then
 			pcall(M.hide_game_cursor, self)
 		end
 		return original(self, ...)
@@ -975,22 +1497,28 @@ function M.start(env)
 	-- On the ship the game draws the HUD before the camera update (StateMenu.update), so the marks over
 	-- the crew and the terminals were placed for the view of the frame before. While the shoulder view
 	-- is on there, the HUD of the frame is drawn right after the camera update instead.
-	local hud_late, hud_flushing = nil, false
-	obsidian.hook("Hud", "update", function(original, self, ...)
-		local cm = g("CameraManager")
-		if not hud_flushing and state.active and type(cm) == "table" and cm.state == "follow_menu" then
-			hud_late = { self = self, args = scoped.pack(...) }
-			return
-		end
-		return original(self, ...)
-	end, env.VIEW)
+	-- With split screen on, src/split.lua draws the views' HUDs there and says so in M.hud_now.
+	local hud_late = nil
+	M.hud_now = false
+	-- Another script of the game defines an early Hud with an update of its own, which lua/hud/hud writes
+	-- over: a hook made before that goes with it.
+	obsidian.on_require("lua/hud/hud", function()
+		obsidian.hook("Hud", "update", function(original, self, ...)
+			local cm = g("CameraManager")
+			if not M.hud_now and state.active and type(cm) == "table" and cm.state == "follow_menu" then
+				hud_late = { self = self, args = scoped.pack(...) }
+				return
+			end
+			return original(self, ...)
+		end, env.VIEW)
+	end)
 	M.flush_hud = function()
 		local late = hud_late
 		if not late then return end
 		hud_late = nil
-		hud_flushing = true
+		M.hud_now = true
 		local ok, err = pcall(function() late.self:update(unpack(late.args, 1, late.args.n)) end)
-		hud_flushing = false
+		M.hud_now = false
 		if not ok and not M.warned.hud then
 			M.warned.hud = true
 			env.log("Eyes of Liberty: ship HUD: " .. tostring(err))
@@ -1005,10 +1533,23 @@ function M.start(env)
 			if env.config.get("hellpod_camera") == false then return end
 			local api = env.api
 			local mine = api and api.game and api.game.my_unit and api.game.my_unit()
-			if not M.drop_is_mine(unit, mine, M.input and not M.input.riding and M.input.unit or nil) then return end
+			local st = type(context) == "table" and context.state
+			local input_state = type(st) == "table" and st.input_state
+			local pad = type(input_state) == "table" and input_state.pad_number or nil
+			local current = M.input and not M.input.riding and M.input.unit or nil
 			local p = g("Unit").world_position(unit, 0)
+			if not M.drop_is_mine(unit, mine, current, pad, M.own_pads()) then
+				-- Another Helldiver of this machine drops first while this player has none: the camera
+				-- waits in the sky over that pod.
+				if not M.hang and not M.drop and not deathcam.watch and not deathcam.living(mine) and not deathcam.living(current) then
+					M.hang = pod.hang({ x = p.x, y = p.y, z = p.z })
+				end
+				return
+			end
 			M.drop = pod.new({ x = p.x, y = p.y, z = p.z })
 			M.drop.avatar = unit
+			if M.hang and M.hang.at then M.drop.from = M.hang.at end
+			M.hang = nil
 		end)
 		return unpack(r, 1, r.n)
 	end, env.VIEW)
@@ -1040,26 +1581,17 @@ function M.start(env)
 	end, env.VIEW)
 
 	obsidian.hook("CameraManager", "update", function(original, self, dt, ...)
-		shake.game.x, shake.game.y = 0, 0
+		M.before()
 		-- The shoulder camera of the last frame goes on unless something stops it in this one.
 		local asked, why = pcall(M.blocked, env, self)
-		local still = state.active and asked and (why == nil or (M.watching and M.DEATH_WHY[why] ~= nil))
+		local still = state.active and asked and (why == nil or ((M.watching or M.hanging) and M.DEATH_WHY[why] ~= nil))
 		local r
 		if still then
 			r = scoped.pack(M.quiet_update(original, self, dt, ...))
 		else
 			r = scoped.pack(original(self, dt, ...))
 		end
-		M.frame = M.frame + 1
-		local ok, drove = pcall(M.drive, env, self, dt)
-		if not ok then
-			if not M.warned.drive then
-				M.warned.drive = true
-				env.log("Eyes of Liberty: camera stopped: " .. tostring(drove))
-			end
-			pcall(M.release, env, self)
-		end
-		if still and not (ok and drove) then pcall(M.game_pose, self) end
+		M.after(env, self, dt, still)
 		if M.flush_hud then M.flush_hud() end
 		return unpack(r, 1, r.n)
 	end, env.VIEW)
@@ -1072,14 +1604,7 @@ function M.start(env)
 	end, env.KEY_VIEW)
 
 	obsidian.keybind("swap_shoulder", function()
-		if not state.active or (M.mode == "first" and not state.vehicle) then return end
-		if state.vehicle then
-			if not M.ride.kind then return end
-			M.ride.side = rig.next_vehicle_side(M.ride.side)
-			M.vehicle_sides[M.ride.kind] = M.ride.side
-			return
-		end
-		M.view.side = -M.view.side
+		if state.active and not state.first then M.swap_shoulder(state) end
 	end, env.KEY_VIEW)
 end
 
