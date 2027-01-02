@@ -487,6 +487,7 @@ function M.start(env)
 		if type(perk) ~= "table" or type(perk.update_slave) ~= "function" then return end
 		perk_hooked = true
 		obsidian.hook(perk, "update_slave", function(original, unit, component, ctx, ...)
+			if env.view and env.view.first and unit == env.view.avatar and type(ctx) == "table" then M.sights[ctx] = env.frame and env.frame() or 0 end
 			if not live() or env.view.vehicle or unit ~= env.view.avatar then return original(unit, component, ctx, ...) end
 			local ok, list = pcall(M.perk_laser, unit, ctx, env.view, state.aim_point)
 			if not ok or not list then return original(unit, component, ctx, ...) end
@@ -540,6 +541,8 @@ function M.start(env)
 end
 
 M.pending_throw = nil
+-- The laser sights of this player's Helldiver in first person: the perk's context -> the frame it last ran (src/viewmodel.lua).
+M.sights = setmetatable({}, { __mode = "k" })
 
 -- The Laser sight perk's line for this player's Helldiver `unit` (ctx: the perk's context), as the
 -- list M.redirect takes. The game casts it from the root plus the weapon's ray_source_offset (1.5 m up
@@ -641,6 +644,9 @@ function M.aim_state(current)
 	end
 	return false
 end
+
+-- Whether a flamethrower of this player burns now.
+function M.flaming() return shake.flame.left > 0.1 end
 
 -- Whether a laser of this player fired within the last few frames.
 function M.laser_firing(now)

@@ -18,11 +18,19 @@ Third Person Camera replaces 28 game scripts, so mods that change the same parts
 
 ## How to use
 
-**F8** switches between the top-down camera and third person. **H** swaps shoulders. **F** pings what the crosshair is on. The keys can be changed in Obsidian.
+**F8** cycles through the top-down camera, third person and first person. **H** swaps shoulders. **F** pings what the crosshair is on. The keys can be changed in Obsidian.
 
 On gamepads, the right stick turns the camera and holding the left trigger aims. While aiming, the reload button throws grenades. Tapping the left stick while aiming swaps shoulders; that click does not sprint. While the death cam follows allies, left and right click switch between them.
 
 In a mech, a turret or a gunner seat, the guns follow the view. With a controller, the left stick drives the tank: up and down for forward and back, left and right to turn.
+
+## First person
+
+The view sits at the eyes of the Helldiver, with both arms and the weapon in hand. Every weapon of the game has a hold, an aimed pose, a reload that moves the magazine, bolt, cover or barrel of the model, and a strike. Rifles with a scope zoom in and show a reticle. The Saber, bayonets, rifle stocks and empty hands have strikes too.
+
+The game rules stay the same: reload times, damage and accuracy are those of the game, and other players see the usual animations. In split screen and in vehicles, the third person camera takes over.
+
+The options in Obsidian are field of view, arms and weapon, weapon size, aiming through the sights, scopes, head bob, weapon bob, weapon sway, recoil, camera shake and the position of the eyes.
 
 ## Split screen
 
@@ -53,6 +61,35 @@ Pings show only for teammates with the mod. Nothing goes to the game chat.
 - In split screen, text chat, hints and subtitles show in every view, and sound is heard from the position of the first player.
 - The mod stays off while Third Person Camera, Unleashed Camera or Integrated Third Person is installed.
 
-First person is in development, for separate beta versions.
-
 Mod authors can read the camera state through `obsidian.import("alomare.eyesofliberty")`: `active()`, `mode()`, `crosshair()` and `shoulder()`. `crosshairs()` answers one entry like that of `crosshair()` for each view on screen, with the Helldiver in `unit`; a mod that draws all of them calls `claim_crosshair(id, true)`. `hold_view(unit)` keeps the view of a Helldiver still while a menu of your mod takes the mouse or the right stick, and `hold_view()` lets it go. `view_of(unit)` answers where the view of a Helldiver is in split screen: x, y, width and height in pixels.
+
+### First person for weapons of other mods
+
+A weapon made with `api.weapons.define` of Obsidian API is held, aimed and reloaded like the weapon it is based on. When the model has another shape, the definition can say so in `first_person`. Every field is optional, and a mod that has it does not need Eyes of Liberty.
+
+```lua
+first_person = {
+  hip = { 0.205, 0.43, -0.265, 3.5, 1.5 },   -- the grip from the eyes: right, ahead, up in metres, then yaw and pitch in degrees
+  aim = { 0, 0.40, -0.196 },                 -- the same while aiming: the sights belong in the middle of the view
+  reload = "mag", kick = "smg", hold = "short", length = 0.43,
+  out = { 0, -0.1, -1 },                     -- the way the magazine leaves
+  parts = {
+    mag = { nodes = { 6 }, at = { 0, 0.007, -0.063 }, size = { 0.026, 0.058, 0.226 } },
+    bolt = { nodes = { 4 }, at = { 0, 0.166, 0.173 }, size = { 0.026, 0.032, 0.014 } },
+  },
+}
+```
+
+| Field | What it is |
+|---|---|
+| `reload` | `mag`, `battery`, `shells`, `clip`, `revolver`, `break`, `belt`, `drum`, `coil`, `lid`, `rocket`, `shoulder`, or `rack` for a weapon where nothing comes off |
+| `pull` | `true` when the hand pulls the magazine out, instead of letting it fall |
+| `kick` | The recoil: `pistol`, `magnum`, `rifle`, `smg`, `heavy`, `marksman`, `sniper`, `shotgun`, `plasma`, `arc`, `rail`, `launcher`, `rocket`, `cannon`, `beam`, `flame` or `none` |
+| `cycle` | Worked by hand after each shot: `pump`, `bolt` or `hammer` |
+| `scope`, `zoom` | `tube` or `mil`, and how many times it zooms |
+| `hold` | `long`, `short` for a sidearm in two hands, `shoulder` for a launcher |
+| `blade` | `saber` or `knife`, for a melee weapon |
+| `run`, `back` | Moves the weapon in a sprint (`{ x, y, z }`), and how many metres farther ahead a reload shows it |
+| `parts` | The moving parts: the nodes of the model, the middle and the size of each, in metres and in the axes of the weapon (x right, y along the barrel, z up). Names: `mag`, `bolt`, `slide`, `pump`, `hammer`, `barrel`, `drum`, `ejector`, `cover`, `belt`, `coil`, `lid` |
+
+Each moving part has to be a mesh of its own, on a node of its own. A magazine modelled together with the grip takes the grip along.

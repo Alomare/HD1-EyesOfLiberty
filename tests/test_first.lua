@@ -120,7 +120,15 @@ return {
 		for _ = 1, 40 do cam.turn_body({ me = { state = st } }) end
 		near(cam.yaw_of_angle(st.rotation_angle), 120, "walking: the body follows the view", 1)
 		near(cam.yaw_of_angle(cam.angle_of(-90)), -90, "angle and yaw agree", 1e-9)
-		-- Standing, a small turn of the view leaves the body.
+		-- Standing with the arms in view, the body comes along.
+		st.current_state = CharacterStateIdle
+		cam.view.yaw = 135
+		for _ = 1, 40 do cam.turn_body({ me = { state = st } }) end
+		near(cam.yaw_of_angle(st.rotation_angle), 135, "the arms aim where the view goes", 1)
+		cam.view.yaw = 120
+		for _ = 1, 40 do cam.turn_body({ me = { state = st } }) end
+		-- Without them, a small turn of the view leaves it.
+		cam.fp.arms = false
 		st.current_state = CharacterStateIdle
 		cam.view.yaw = 150
 		cam.turn_body({ me = { state = st } })

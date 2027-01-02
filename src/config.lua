@@ -35,6 +35,7 @@ M.set = set
 -- on the page itself before that).
 local GROUPS = {
 	{ id = "camera" },
+	{ id = "first" },
 	{ id = "events" },
 	{ id = "shake" },
 	{ id = "vehicles" },
@@ -50,7 +51,7 @@ M.GROUPS = GROUPS
 
 local ROWS = {
 	{ kind = "choice", id = "camera_mode", group = "camera",
-		choices = { { id = "default" }, { id = "third" } } },
+		choices = { { id = "default" }, { id = "third" }, { id = "first" } } },
 	{ kind = "number", id = "look_speed", group = "camera", min = 0.1, max = 3, step = 0.05 },
 	{ kind = "toggle", id = "invert_y", group = "camera" },
 	{ kind = "choice", id = "shoulder", group = "camera",
@@ -62,6 +63,20 @@ local ROWS = {
 	{ kind = "number", id = "foot_fov", group = "camera", min = 40, max = 110, step = 1 },
 	{ kind = "number", id = "camera_height", group = "camera", min = -1, max = 1.5, step = 0.1 },
 	{ kind = "number", id = "ship_distance", group = "camera", min = 0.5, max = 10, step = 0.5 },
+	{ kind = "number", id = "first_person_fov", group = "first", min = 45, max = 100, step = 1 },
+	{ kind = "toggle", id = "first_person_arms", group = "first" },
+	{ kind = "number", id = "first_person_weapon_size", group = "first", min = 0.7, max = 1.3, step = 0.05 },
+	{ kind = "toggle", id = "first_person_sights", group = "first" },
+	{ kind = "toggle", id = "first_person_scopes", group = "first" },
+	{ kind = "number", id = "first_person_head_bob", group = "first", min = 0, max = 2, step = 0.1 },
+	{ kind = "number", id = "first_person_weapon_bob", group = "first", min = 0, max = 2, step = 0.1 },
+	{ kind = "number", id = "first_person_weapon_sway", group = "first", min = 0, max = 2, step = 0.1 },
+	{ kind = "number", id = "first_person_recoil", group = "first", min = 0, max = 2, step = 0.1 },
+	{ kind = "choice", id = "first_person_shake", group = "first",
+		choices = { { id = "off" }, { id = "weak" }, { id = "medium" }, { id = "strong" } } },
+	{ kind = "number", id = "first_person_height", group = "first", min = -0.3, max = 0.6, step = 0.01 },
+	{ kind = "number", id = "first_person_forward", group = "first", min = -0.2, max = 0.8, step = 0.01 },
+	{ kind = "number", id = "first_person_side", group = "first", min = -0.5, max = 0.5, step = 0.01 },
 	{ kind = "toggle", id = "hellpod_camera", group = "events" },
 	{ kind = "toggle", id = "dive_camera", group = "events" },
 	{ kind = "toggle", id = "downed_camera", group = "events" },

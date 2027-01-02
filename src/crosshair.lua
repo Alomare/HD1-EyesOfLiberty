@@ -108,6 +108,8 @@ function M.look(env, always)
 	local state = env.state
 	if not state.active or not state.crosshair or state.claimed_by or slot.shared.claimed_by or state.dropping then return nil end
 	if state.armed == false then return nil end
+	-- A scope has marks of its own (src/fpscope.lua).
+	if (state.scoped or 0) > 0.3 then return nil end
 	if (state.sprint_fade or 1) <= 0.01 then return nil end
 	local camera = env.camera
 	local input = camera and camera.input

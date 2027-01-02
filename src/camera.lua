@@ -22,6 +22,7 @@ local scoped = obsidian.module("src/scoped")
 local frustum = obsidian.module("src/frustum")
 local pod = obsidian.module("src/pod")
 local shake = obsidian.module("src/shake")
+local fpcam = obsidian.module("src/fpcam")
 local deathcam = obsidian.module("src/deathcam")
 local kick = obsidian.module("src/kick")
 local cursor = obsidian.module("src/cursor")
@@ -37,6 +38,12 @@ M.MODE_TEXT = { default = "Top-down camera", third = "Third person", first = "Fi
 M.mode = "third"
 -- First person: the way the body faces (degrees), and whether it is turning to catch up with the view.
 M.body = { yaw = nil, turning = false }
+-- First person: the camera's feel (src/fpcam.lua), what the weapon did since the last frame (src/viewmodel.lua fills say, aim and
+-- weapon), and the zoom of the sights. SIGHTS: how much the view zooms aiming without a scope.
+M.fp = { cam = fpcam.new(), say = {}, off = nil, aim = nil, weapon = nil, scoped = 0, fov = nil }
+M.SIGHTS = 1.25
+M.SCOPE_FROM = 0.78   -- how far up the weapon is when the eye comes to the scope
+M.FP_SHAKE, M.FP_KICK = 0.5, 0.35 -- shares of the game's shakes and of an explosion's kick in first person, where they feel larger
 M.dt = 0.016
 M.view = { yaw = nil, pitch = 0, side = 1 }
 -- The vehicle the camera follows and where it sits there: side -1 left, 0 middle, 1 right. The place
@@ -519,7 +526,8 @@ function M.turn_body(masters)
 		return
 	end
 	if not M.body.yaw then M.body.yaw = M.yaw_of_angle(st.rotation_angle) end
-	M.body.yaw, M.body.turning = rig.fp_body(M.body.yaw, M.view.yaw, walking, M.dt, M.body.turning)
+	-- With the arms in view the body is not: it keeps to the view, so the first shot already goes there.
+	M.body.yaw, M.body.turning = rig.fp_body(M.body.yaw, M.view.yaw, walking or M.fp.arms, M.dt, M.body.turning)
 	st.rotation_angle = M.angle_of(M.body.yaw)
 end
 
@@ -536,7 +544,59 @@ function M.next_mode(mode)
 	return "third"
 end
 
+-- First person ended or starts over: nothing of it is left.
+function M.reset_fp(state)
+	local fp = M.fp
+	fp.cam, fp.off, fp.aim, fp.weapon, fp.scoped, fp.fov, fp.arms, fp.vx, fp.vy = fpcam.new(), nil, nil, nil, 0, nil, nil, 0, 0
+	for i = #fp.say, 1, -1 do fp.say[i] = nil end
+	state.scoped = nil
+end
+
+-- One frame of the eye in first person. p: where the Helldiver is. Answers the camera's place, pitch, roll, field of view and what
+-- the arms read (view.motion).
+function M.first_frame(env, avatar, p, dt)
+	local config, fp, view, state = env.config, M.fp, M.view, env.state
+	local function number(id, default) return tonumber(config.get(id)) or default end
+	fp.arms = config.get("first_person_arms") ~= false
+	-- The head over the root, both of the last frame drawn; the root has moved on since.
+	local root, head = g("Unit").world_position(avatar, 0), M.head_position(avatar)
+	local want = head and { x = head.x - root.x, y = head.y - root.y, z = head.z - root.z } or { x = 0, y = 0, z = rig.FP_HEIGHT - rig.FP_UP }
+	local was = fp.off
+	fp.off = rig.head_offset(was, want, dt, smooth.dive > 0.3 or smooth.down > 0.3)
+	local pivot = rig.add(p, fp.off)
+	smooth.pivot = { x = pivot.x, y = pivot.y, z = pivot.z }
+	local eye = rig.fp_eye(pivot, view.yaw, view.pitch, { up = number("first_person_height"), ahead = number("first_person_forward"),
+		side = number("first_person_side"), push = fp.arms and 0 or nil })
+
+	local r, f = rig.right(view.yaw), rig.flat_forward(view.yaw)
+	local vx, vy = fp.vx or 0, fp.vy or 0
+	local sights = config.get("first_person_sights") ~= false
+	local aim = fp.aim or (sights and not fp.arms and smooth.aim) or 0
+	local motion = { speed = math.sqrt(vx * vx + vy * vy), x = vx * r.x + vy * r.y, y = vx * f.x + vy * f.y, sprint = smooth.sprint, phase = fp.cam.phase }
+	local cam = fpcam.step(fp.cam, { dt = dt, speed = motion.speed, side = motion.x, sprint = smooth.sprint, aim = aim,
+		rise = was and dt > 0 and (fp.off.z - was.z) / dt or 0, loose = smooth.dive > 0.3 or smooth.down > 0.5,
+		bob = number("first_person_head_bob", 1), level = fpcam.LEVEL[config.get("first_person_shake")] or 1, say = fp.say })
+	motion.landed = cam.landed
+	local u = rig.up(view.yaw, view.pitch)
+	eye = { x = eye.x + r.x * cam.x + u.x * cam.z + f.x * cam.y, y = eye.y + r.y * cam.x + u.y * cam.z + f.y * cam.y, z = eye.z + u.z * cam.z }
+
+	-- The sights, then the scope once the weapon is nearly up.
+	local W = fp.weapon
+	local scope = W and W.scope and sights and config.get("first_person_scopes") ~= false
+	fp.scoped = rig.ease(fp.scoped, scope and aim > M.SCOPE_FROM and 1 or 0, 20, dt)
+	if fp.scoped < 0.01 then fp.scoped = 0 end
+	state.scoped = fp.scoped
+	local zoom = 1 + (M.SIGHTS - 1) * aim
+	if fp.scoped > 0 then zoom = zoom + ((W and W.zoom or fp.zoom or zoom) - zoom) * fp.scoped end
+	fp.zoom = W and W.zoom or fp.zoom
+	local base = number("first_person_fov", 62)
+	fp.fov = rig.zoomed(base + cam.lens * (1 - 0.7 * fp.scoped), zoom)
+	fp.share = math.tan(math.rad(fp.fov) / 2) / math.tan(math.rad(base) / 2)
+	return { position = eye, pitch = view.pitch + cam.pitch / (1 + (zoom - 1) * 0.6), roll = cam.roll, fov = fp.fov, motion = motion }
+end
+
 function M.set_mode(env, mode)
+	M.reset_fp(env.state)
 	M.mode = mode
 	M.enabled = mode ~= "default"
 	if mode ~= "first" then pcall(M.show_head, env) end
@@ -694,6 +754,7 @@ function M.release(env, cm)
 	state.sprint_fade = 1
 	M.body.yaw, M.body.turning = nil, false
 	pcall(M.show_head, env)
+	M.reset_fp(state)
 	state.dropping = false
 	shake.clear()
 	M.view.yaw = nil
@@ -1008,7 +1069,7 @@ function M.drive(env, cm, dt)
 
 	-- Look.
 	local aim_t = smooth.aim
-	local zoom = 1 + (rig.AIM_FOV - 1) * aim_t
+	local zoom = state.first and M.fp.share or 1 + (rig.AIM_FOV - 1) * aim_t
 	-- The Hellpod holds the aim until the Helldiver climbs out.
 	local locked = M.drop ~= nil and M.drop.avatar == avatar and M.in_pod(avatar)
 	-- Split screen keeps third person: the arms are one rig, for one view.
@@ -1056,24 +1117,26 @@ function M.drive(env, cm, dt)
 	if last and dt > 0 then
 		local dx, dy = p.x - last.x, p.y - last.y
 		local speed = math.sqrt(dx * dx + dy * dy) / dt
-		if speed < 30 then smooth.speed = rig.ease(smooth.speed or speed, speed, 8, dt) end
+		if speed < 30 then
+			smooth.speed = rig.ease(smooth.speed or speed, speed, 8, dt)
+			M.fp.vx, M.fp.vy = rig.ease(M.fp.vx or 0, dx / dt, 14, dt), rig.ease(M.fp.vy or 0, dy / dt, 14, dt)
+		end
 	end
 	smooth.last_p = { x = p.x, y = p.y }
 	shake.sprint.pace = shake.pace_of(smooth.speed)
 	local world, proxy = world_of(cm)
 	local position, fov
+	local seen = nil
 	if first then
-		-- First person: at the head, a hair in front of the face, with the helmet hidden.
-		local head = M.head_position(avatar) or { x = p.x, y = p.y, z = p.z + rig.FP_HEIGHT - rig.FP_UP }
-		smooth.pivot = rig.follow_head(smooth.pivot, head, dt)
-		position = rig.fp_eye(smooth.pivot, view.yaw, view.pitch, { up = tonumber(config.get("first_person_height")),
-			ahead = tonumber(config.get("first_person_forward")), side = tonumber(config.get("first_person_side")),
-			push = config.get("first_person_arms") ~= false and 0 or nil })
-		fov = config.get("first_person_fov") or 80
+		-- First person: at the head, a hair in front of the face, with the helmet hidden. Its steps and knocks are its own.
+		seen = M.first_frame(env, avatar, p, dt)
+		position, fov = seen.position, seen.fov
+		shake.sprint.level, shake.fire.level = 0, 0
 		pcall(M.hide_head, env, avatar)
 	else
 		if next(M.hidden_head) then pcall(M.show_head, env) end
 		M.body.yaw, M.body.turning = nil, false
+		if M.fp.off then M.reset_fp(state) end
 		-- Pivot and lens. The ship has a distance of its own: the bridge is small.
 		local lift = tonumber(config.get("camera_height")) or 0
 		-- A jump pack's flight lifts the camera with the Helldiver.
@@ -1118,7 +1181,7 @@ function M.drive(env, cm, dt)
 	end
 
 	-- The Hellpod ride: the pod pose, then the glide into the shoulder pose.
-	local pitch = view.pitch
+	local pitch = seen and seen.pitch or view.pitch
 	local drop = M.drop
 	if drop then
 		local was = drop.landed
@@ -1143,14 +1206,14 @@ function M.drive(env, cm, dt)
 	-- Shake: the game's, and the mod's own.
 	local factor = shake.factor(config.get("camera_shake"))
 	shake.game.x, shake.game.y = (shake.game.x or 0) * M.GAME_SHAKE, (shake.game.y or 0) * M.GAME_SHAKE
-	local sx, sy = shake.offset(dt, factor)
+	local sx, sy = shake.offset(dt, factor * (first and M.FP_SHAKE or 1))
 	if sx ~= 0 or sy ~= 0 then
 		local r, u = rig.right(view.yaw), rig.up(view.yaw, pitch)
 		position = { x = position.x + r.x * sx + u.x * sy, y = position.y + r.y * sx + u.y * sy, z = position.z + u.z * sy }
 	end
 
 	return M.apply(env, cm, dt, { position = position, pitch = pitch, fov = fov, avatar = avatar, target = target,
-		kind = kind, world = world, proxy = proxy, ground = p.z, first = first })
+		kind = kind, world = world, proxy = proxy, ground = p.z, first = first, roll = seen and seen.roll, motion = seen and seen.motion })
 end
 
 -- Puts the drawn camera at pose.position, turned to the view's yaw and pose.pitch, and tells the other
@@ -1164,12 +1227,13 @@ function M.apply(env, cm, dt, pose)
 	-- Camera shake option. The tip and lift reach the aim too, so the crosshair stays where shots go.
 	local roll = 0
 	if not pose.watching then
-		local kr, kp, kl = kick.step(dt, shake.factor(env.config.get("camera_shake")))
+		local kr, kp, kl = kick.step(dt, shake.factor(env.config.get("camera_shake")) * (pose.first and M.FP_KICK or 1))
 		roll, pitch = kr, pitch + kp
 		position = { x = position.x, y = position.y, z = position.z + kl }
 	else
 		kick.clear()
 	end
+	roll = roll + (pose.roll or 0)
 	-- Apply.
 	local cam, cam_unit = cm.viewport:get_camera(), cm.viewport.camera_unit
 	local rotation = Q.multiply(Q(V3(0, 0, 1), math.rad(view.yaw)), Q(V3(1, 0, 0), math.rad(pitch)))
@@ -1198,7 +1262,7 @@ function M.apply(env, cm, dt, pose)
 
 	env.view = { position = position, forward = forward, yaw = view.yaw, pitch = pitch, fov = fov, pivot = smooth.pivot,
 		avatar = pose.avatar, target = pose.target, vehicle = pose.kind, world = world, camera = cam, watching = pose.watching,
-		own_body = pose.own_body, first = pose.first }
+		own_body = pose.own_body, first = pose.first, roll = roll, look_pitch = view.pitch, motion = pose.motion }
 	state.active = true
 	state.vehicle = pose.kind ~= nil and not pose.watching
 	state.watching = pose.watching and true or false
@@ -1320,7 +1384,7 @@ function M.start(env)
 	env.config.on_change("foot_distance", function() M.zoom.want, M.zoom.now = nil, nil end)
 	-- Camera mode changed in the pause menu: that mode now, as if the key had picked it.
 	env.config.on_change("camera_mode", function(v)
-		if v ~= "default" and v ~= "third" then return end
+		if v ~= "default" and v ~= "third" and v ~= "first" then return end
 		M.set_mode(env, v)
 		obsidian.storage.set("camera_mode", v)
 		obsidian.storage.set("camera_mode_option", v)

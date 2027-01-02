@@ -225,7 +225,8 @@ function M.start(env)
 		if slot.k == 1 then lift_all(api) end
 		local avatar = view.avatar
 		local want = false
-		if avatar and not view.vehicle and not view.watching and not state.dropping then
+		-- First person sees to the body by itself (src/viewmodel.lua).
+		if avatar and not view.first and not view.vehicle and not view.watching and not state.dropping then
 			local root = g("Unit").world_position(avatar, 0)
 			local up = 0
 			for _, part in ipairs(parts_of(api, avatar)) do up = lifted[part] or up end

@@ -7,6 +7,7 @@ end
 return {
 	groups = {
 		camera = w("Camera", "Câmera", "镜头", "Caméra", "Cámara", "Камера"),
+		first = w("First person", "Primeira pessoa", "第一人称", "Première personne", "Primera persona", "От первого лица"),
 		events = w("Camera events", "Eventos de câmera", "镜头事件", "Événements de caméra", "Eventos de cámara", "События камеры"),
 		shake = w("Camera shake", "Tremor de câmera", "镜头震动", "Tremblement de caméra", "Temblor de cámara", "Тряска камеры"),
 		vehicles = w("Vehicles", "Veículos", "载具", "Véhicules", "Vehículos", "Техника"),
@@ -26,6 +27,7 @@ return {
 			choices = {
 				default = w("Default", "Padrão", "默认", "Par défaut", "Predeterminada", "Стандартная"),
 				third = w("Third person", "Terceira pessoa", "第三人称", "Troisième personne", "Tercera persona", "От третьего лица"),
+				first = w("First person", "Primeira pessoa", "第一人称", "Première personne", "Primera persona", "От первого лица"),
 			},
 		},
 		look_speed = {
@@ -71,6 +73,64 @@ return {
 		ship_distance = {
 			label = w("Distance on the Super Destroyer (m)", "Distância no Super Destroyer (m)", "Super Destroyer 上的距离（米）", "Distance sur le Super Destroyer (m)", "Distancia en el Super Destroyer (m)", "Расстояние на Super Destroyer (м)"),
 			info = w("Metres between the camera and the Helldiver on the Super Destroyer.", "Metros entre a câmera e o Helldiver no Super Destroyer.", "在 Super Destroyer 上镜头与 Helldiver 之间的米数。", "Mètres entre la caméra et le Helldiver sur le Super Destroyer.", "Metros entre la cámara y el Helldiver en el Super Destroyer.", "Метры между камерой и Helldiver на Super Destroyer."),
+		},
+		first_person_fov = {
+			label = w("Field of view (degrees)", "Campo de visão (graus)", "视野（度）", "Champ de vision (degrés)", "Campo de visión (grados)", "Поле зрения (градусы)"),
+			info = w("Vertical field of view in first person. The size of the weapon on the screen stays the same.", "Campo de visão vertical em primeira pessoa. A arma mantém o tamanho na tela.", "第一人称的垂直视野。武器在屏幕上的大小不变。", "Champ de vision vertical à la première personne. L'arme garde sa taille à l'écran.", "Campo de visión vertical en primera persona. El arma mantiene su tamaño en la pantalla.", "Вертикальное поле зрения от первого лица. Размер оружия на экране не меняется."),
+		},
+		first_person_arms = {
+			label = w("Arms and weapon", "Braços e arma", "手臂和武器", "Bras et arme", "Brazos y arma", "Руки и оружие"),
+			info = w("Shows the arms and the weapon in first person.", "Mostra os braços e a arma em primeira pessoa.", "在第一人称中显示手臂和武器。", "Affiche les bras et l'arme à la première personne.", "Muestra los brazos y el arma en primera persona.", "Показывает руки и оружие от первого лица."),
+		},
+		first_person_weapon_size = {
+			label = w("Weapon size", "Tamanho da arma", "武器大小", "Taille de l'arme", "Tamaño del arma", "Размер оружия"),
+			info = w("How large the weapon is on the screen. 1 is the size each weapon was tuned for.", "O tamanho da arma na tela. 1 é o tamanho ajustado para cada arma.", "武器在屏幕上的大小。1 为每件武器的标准大小。", "La taille de l'arme à l'écran. 1 est la taille réglée pour chaque arme.", "El tamaño del arma en la pantalla. 1 es el tamaño ajustado para cada arma.", "Размер оружия на экране. 1: размер, подобранный для каждого оружия."),
+		},
+		first_person_sights = {
+			label = w("Aim down sights", "Mirar pela mira da arma", "举枪瞄准", "Viser avec l'arme", "Apuntar con la mira", "Прицеливание через прицел"),
+			info = w("Aiming raises the weapon to the eye and zooms in a little. Off, the weapon stays at the hip.", "Mirar leva a arma ao olho e aproxima um pouco a visão. Desligado, a arma fica no quadril.", "瞄准时将武器举到眼前并略微放大。关闭时武器保持在腰间。", "Viser lève l'arme à l'œil et zoome un peu. Désactivé, l'arme reste à la hanche.", "Apuntar levanta el arma hasta el ojo y acerca un poco la vista. Desactivado, el arma se queda en la cadera.", "При прицеливании оружие поднимается к глазу, а вид немного приближается. Если выключено, оружие остаётся у бедра."),
+		},
+		first_person_scopes = {
+			label = w("Scopes", "Lunetas", "瞄准镜", "Lunettes", "Miras telescópicas", "Оптические прицелы"),
+			info = w("Weapons with a scope zoom in through it while aiming.", "Armas com luneta ampliam a visão por ela ao mirar.", "带瞄准镜的武器在瞄准时通过瞄准镜放大。", "Les armes à lunette zooment à travers elle en visée.", "Las armas con mira telescópica amplían la vista a través de ella al apuntar.", "Оружие с оптикой при прицеливании приближает вид через неё."),
+		},
+		first_person_head_bob = {
+			label = w("Head movement", "Movimento da cabeça", "头部晃动", "Mouvement de la tête", "Movimiento de la cabeza", "Движение головы"),
+			info = w("How much the view moves with each step. 0 keeps it still.", "O quanto a visão se move a cada passo. 0 a mantém parada.", "每走一步时视角移动的程度。0 表示不动。", "À quel point la vue bouge à chaque pas. 0 la garde immobile.", "Cuánto se mueve la vista con cada paso. 0 la deja quieta.", "Насколько вид движется с каждым шагом. 0: неподвижен."),
+		},
+		first_person_weapon_bob = {
+			label = w("Weapon movement", "Movimento da arma", "武器晃动", "Mouvement de l'arme", "Movimiento del arma", "Движение оружия"),
+			info = w("How much the weapon moves with each step and with the breath.", "O quanto a arma se move a cada passo e com a respiração.", "武器随步伐和呼吸移动的程度。", "À quel point l'arme bouge à chaque pas et avec le souffle.", "Cuánto se mueve el arma con cada paso y con la respiración.", "Насколько оружие движется с каждым шагом и дыханием."),
+		},
+		first_person_weapon_sway = {
+			label = w("Weapon sway", "Balanço da arma", "武器摆动", "Balancement de l'arme", "Balanceo del arma", "Раскачивание оружия"),
+			info = w("How far the weapon trails behind a turn of the view.", "O quanto a arma se atrasa quando a visão gira.", "转动视角时武器滞后的程度。", "À quel point l'arme traîne derrière un mouvement de la vue.", "Cuánto se retrasa el arma al girar la vista.", "Насколько оружие отстаёт при повороте взгляда."),
+		},
+		first_person_recoil = {
+			label = w("Weapon recoil", "Recuo da arma", "武器后坐力", "Recul de l'arme", "Retroceso del arma", "Отдача оружия"),
+			info = w("How far each shot kicks the weapon. Where shots land stays the same.", "O quanto cada tiro empurra a arma. O ponto de impacto não muda.", "每次射击时武器后退的程度。不影响弹着点。", "À quel point chaque tir repousse l'arme. Le point d'impact ne change pas.", "Cuánto empuja cada disparo el arma. El punto de impacto no cambia.", "Насколько каждый выстрел отбрасывает оружие. Точка попадания не меняется."),
+		},
+		first_person_shake = {
+			label = w("First person shake", "Tremor em primeira pessoa", "第一人称震动", "Tremblement à la première personne", "Temblor en primera persona", "Тряска от первого лица"),
+			info = w("How much shots, reloads, hits and landings shake the view.", "O quanto tiros, recargas, golpes e aterrissagens fazem tremer a visão.", "射击、装填、近战和落地造成的视角震动程度。", "À quel point tirs, rechargements, coups et atterrissages font trembler la vue.", "Cuánto hacen temblar la vista disparos, recargas, golpes y aterrizajes.", "Насколько выстрелы, перезарядка, удары и приземления трясут вид."),
+			choices = {
+				off = w("Off", "Desligado", "关", "Désactivé", "Desactivado", "Выкл."),
+				weak = w("Weak", "Fraco", "弱", "Faible", "Débil", "Слабая"),
+				medium = w("Medium", "Médio", "中", "Moyen", "Medio", "Средняя"),
+				strong = w("Strong", "Forte", "强", "Fort", "Fuerte", "Сильная"),
+			},
+		},
+		first_person_height = {
+			label = w("Eye height (m)", "Altura dos olhos (m)", "眼睛高度（米）", "Hauteur des yeux (m)", "Altura de los ojos (m)", "Высота глаз (м)"),
+			info = w("Meters the camera sits above the middle of the head.", "Metros da câmera acima do meio da cabeça.", "镜头高于头部中心的米数。", "Mètres de la caméra au-dessus du milieu de la tête.", "Metros de la cámara por encima del centro de la cabeza.", "На сколько метров камера выше середины головы."),
+		},
+		first_person_forward = {
+			label = w("Eye forward (m)", "Olhos à frente (m)", "眼睛前移（米）", "Yeux vers l'avant (m)", "Ojos hacia delante (m)", "Глаза вперёд (м)"),
+			info = w("Meters the camera sits in front of the head.", "Metros da câmera à frente da cabeça.", "镜头位于头部前方的米数。", "Mètres de la caméra devant la tête.", "Metros de la cámara por delante de la cabeza.", "На сколько метров камера впереди головы."),
+		},
+		first_person_side = {
+			label = w("Eye side (m)", "Olhos ao lado (m)", "眼睛侧移（米）", "Yeux de côté (m)", "Ojos a un lado (m)", "Глаза вбок (м)"),
+			info = w("Meters the camera sits to the right of the head. Below 0, to the left.", "Metros da câmera à direita da cabeça. Abaixo de 0, à esquerda.", "镜头位于头部右侧的米数。小于 0 时在左侧。", "Mètres de la caméra à droite de la tête. En dessous de 0, à gauche.", "Metros de la cámara a la derecha de la cabeza. Por debajo de 0, a la izquierda.", "На сколько метров камера правее головы. Меньше 0: левее."),
 		},
 		hellpod_camera = {
 			label = w("Hellpod camera", "Câmera do Hellpod", "Hellpod 镜头", "Caméra du Hellpod", "Cámara del Hellpod", "Камера Hellpod"),
@@ -171,7 +231,7 @@ return {
 		},
 		compass_angle = {
 			label = w("Show view angle", "Mostrar ângulo de visão", "显示视角角度", "Afficher l'angle de vue", "Mostrar ángulo de visión", "Показывать угол обзора"),
-			info = w("The heading in degrees under the compass.", "A direção em graus embaixo da bússola.", "指南针下方以度为单位的朝向。", "Le cap en degrés sous la boussole.", "El rumbo en grados debajo de la brújula.", "Курс в градусах под компасом."),
+			info = w("The middle line of the compass and the heading in degrees.", "A linha do meio da bússola e a direção em graus.", "指南针中间的线和以度为单位的朝向。", "La ligne au centre de la boussole et le cap en degrés.", "La línea central de la brújula y el rumbo en grados.", "Средняя линия компаса и курс в градусах."),
 		},
 		pings = {
 			label = w("Pings", "Marcações", "标记", "Marquages", "Marcas", "Метки"),

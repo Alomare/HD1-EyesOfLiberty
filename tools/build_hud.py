@@ -13,7 +13,7 @@ Usage: python tools/build_hud.py
   eol_hit   a hit direction bar, white, fading outward along x, 128 by 32
 
 Writes res/hud_*.texture and res/hud.material, and internal/hud_preview.png. Needs Pillow and numpy,
-and Minediver's CLI for the cursor (MINEDIVER, or the debug build beside this project).
+and Minediver's CLI for the cursor (MINEDIVER, or the release build beside this project).
 
 The material is a list of records as the game's own gui materials have them (hud/cursors holds one,
 cursor_game): the top 32 bits of murmur64 of the sprite name, the template of the game's font
@@ -34,7 +34,7 @@ RES = ROOT / "res"
 BASE = "eyesofliberty/hud"
 MATERIAL_VERSION = 10
 TEMPLATE, DIFFUSE_MAP, VARIABLE = 0xba25de35, 0x3aa8b87e, 0x46f80ade
-MINEDIVER = Path(os.environ.get("MINEDIVER", ROOT.parents[3] / "ProjectMinediver" / "Minediver" / "target" / "debug" / "minediver-cli.exe"))
+MINEDIVER = Path(os.environ.get("MINEDIVER", ROOT.parents[3] / "ProjectMinediver" / "Minediver" / "target" / "release" / "minediver-cli.exe"))
 
 
 def murmur64(data, seed=0):
@@ -158,6 +158,21 @@ def hit(w=128, h=32):
     return white(along * edge)
 
 
+def scope(size=512, clear=0.80):
+    """The tube of a scope: nothing in the middle, black outside, with the soft shadow an eye sees at the rim."""
+    y, x = np.mgrid[0:size, 0:size] + 0.5
+    r = np.hypot(x - size / 2, y - size / 2) / (size / 2)
+    rim = np.clip((r - (clear - 0.012)) / 0.022, 0, 1)
+    shade = np.clip((r - clear * 0.72) / (clear * 0.28), 0, 1) ** 3 * 0.55
+    return white(np.maximum(rim, shade))
+
+
+def dot(size=64):
+    y, x = np.mgrid[0:size, 0:size] + 0.5
+    r = np.hypot(x - size / 2, y - size / 2) / (size / 2)
+    return white(np.clip((0.92 - r) / 0.12, 0, 1))
+
+
 def material(names):
     records = []
     for sprite in names:
@@ -170,7 +185,7 @@ def material(names):
 
 def main():
     images = {sprite: game_cursor(name) for sprite, name in CURSORS.items()}
-    images.update({"eol_ring": ring(), "eol_hurt": hurt(), "eol_hit": hit()})
+    images.update({"eol_ring": ring(), "eol_hurt": hurt(), "eol_hit": hit(), "eol_scope": scope(), "eol_solid": white(np.ones((8, 8))), "eol_dot": dot()})
     RES.mkdir(exist_ok=True)
     for sprite, image in images.items():
         (RES / f"hud_{sprite[4:]}.texture").write_bytes(dds_rgba(image))

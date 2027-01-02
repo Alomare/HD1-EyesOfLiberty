@@ -214,6 +214,22 @@ function M.follow_head(current, head, dt)
 	return { x = head.x, y = head.y, z = current.z + dz * M.ease_share(M.FP_HEAD_RATE, dt) }
 end
 
+-- First person: the eye rides on the Helldiver's root, which the game moves evenly, and takes only slowly what the animation does
+-- with the head: it swings with every step and every shot, and the camera has steps of its own (src/fpcam.lua). off: from the
+-- root to the eye's place in the head so far, or nil; want: where the head is now. fast: the head goes down on purpose.
+M.FP_OFF_RATE = { flat = 6, up = 9, fast = 20 }
+function M.head_offset(off, want, dt, fast)
+	if not off or math.abs(want.z - off.z) > 3 then return { x = want.x, y = want.y, z = want.z } end
+	local r = M.FP_OFF_RATE
+	local a, b = M.ease_share(fast and r.fast or r.flat, dt), M.ease_share(fast and r.fast or r.up, dt)
+	return { x = off.x + (want.x - off.x) * a, y = off.y + (want.y - off.y) * a, z = off.z + (want.z - off.z) * b }
+end
+
+-- The field of view (degrees) that shows things `zoom` times as large as `fov` does.
+function M.zoomed(fov, zoom)
+	return math.deg(2 * math.atan(math.tan(math.rad(fov) / 2) / math.max(1, zoom or 1)))
+end
+
 -- First person: the eye for the head node at `head` and a view turned to yaw and pitch (degrees).
 -- The bump runs along the ground, not along the view, so looking down moves the eye forward, out of
 -- the body, instead of down into it. offset (the First person options): up, ahead and side (right)

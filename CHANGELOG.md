@@ -2,6 +2,13 @@
 
 New, changed, fixed or removed features, one line each, brief and direct. The section for a release becomes the release notes.
 
+## Next
+
+- New: First person, a third camera mode. The toggle key cycles through top-down, third person and first person. The arms and the weapon in hand show in view, with holds, aiming, reloads and strikes for every weapon of the game.
+- New: Scopes in first person. Aiming a weapon that has a scope zooms in and shows a reticle.
+- New: Options for first person: field of view, arms, weapon size, sights, scopes, head bob, weapon bob, sway, recoil, camera shake and the position of the eyes.
+- New: Weapons added by other mods can describe how first person holds and reloads them. The README has the format.
+
 ## 1.3.2
 
 - Fixed: Aiming with a melee weapon in hand bent the Helldiver backwards. Other poses that hold the hand far from level no longer bend the body either.

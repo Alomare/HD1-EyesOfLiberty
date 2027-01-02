@@ -1,6 +1,7 @@
 -- Pose math in plain numbers, with no engine calls: vectors { x, y, z }, quaternions { x, y, z, w }
 -- (Hamilton product, a * b turns by b first, then by a; the engine's convention), and two-bone IK.
--- Written for the first person arms (src/viewmodel.lua) and meant to serve any posed Helldiver.
+-- Written for the first person arms (src/viewmodel.lua) and meant to serve any posed Helldiver. What runs often each frame is
+-- written out in numbers, as each table on the way is garbage.
 local M = {}
 
 -- Vectors -------------------------------------------------------------------------------------------
@@ -31,9 +32,11 @@ function M.q(x, y, z, w) return { x = x, y = y, z = z, w = w } end
 
 -- A turn of angle (radians) about axis (any length).
 function M.axis_angle(axis, angle)
-	local a = M.normalize(axis)
-	local s = math.sin(angle / 2)
-	return { x = a.x * s, y = a.y * s, z = a.z * s, w = math.cos(angle / 2) }
+	local x, y, z = axis.x, axis.y, axis.z
+	local l = math.sqrt(x * x + y * y + z * z)
+	if l < 1e-9 then x, y, z, l = 0, 1, 0, 1 end
+	local s = math.sin(angle / 2) / l
+	return { x = x * s, y = y * s, z = z * s, w = math.cos(angle / 2) }
 end
 
 function M.mul(a, b)
@@ -55,9 +58,9 @@ end
 
 -- v turned by q.
 function M.rotate(q, v)
-	local u = { x = q.x, y = q.y, z = q.z }
-	local t = M.scale(M.cross(u, v), 2)
-	return M.add(M.add(v, M.scale(t, q.w)), M.cross(u, t))
+	local x, y, z, w, vx, vy, vz = q.x, q.y, q.z, q.w, v.x, v.y, v.z
+	local tx, ty, tz = 2 * (y * vz - z * vy), 2 * (z * vx - x * vz), 2 * (x * vy - y * vx)
+	return { x = vx + tx * w + y * tz - z * ty, y = vy + ty * w + z * tx - x * tz, z = vz + tz * w + x * ty - y * tx }
 end
 
 -- The quaternion of a rotation matrix given by its columns (where it sends x, y and z).
@@ -86,7 +89,10 @@ end
 -- The frame of a direction d and a second direction n (made square to d): columns d, n, d x n.
 local function frame(d, n)
 	d = M.normalize(d)
-	n = M.normalize(M.sub(n, M.scale(d, M.dot(n, d))), M.normalize(M.cross(d, { x = 0, y = 0, z = 1 }), { x = 1, y = 0, z = 0 }))
+	local k = M.dot(n, d)
+	local x, y, z = n.x - d.x * k, n.y - d.y * k, n.z - d.z * k
+	local l = math.sqrt(x * x + y * y + z * z)
+	n = l < 1e-9 and M.normalize(M.cross(d, { x = 0, y = 0, z = 1 }), { x = 1, y = 0, z = 0 }) or { x = x / l, y = y / l, z = z / l }
 	return M.from_axes(d, n, M.cross(d, n))
 end
 
@@ -106,16 +112,18 @@ end
 -- Yaw (about z), pitch (about x) and roll (about y), in degrees, applied as yaw * pitch * roll: the
 -- camera's order, so offsets in the camera's own axes read as turns of a held weapon.
 function M.euler(yaw, pitch, roll)
-	local q = M.axis_angle({ x = 0, y = 0, z = 1 }, math.rad(yaw or 0))
-	q = M.mul(q, M.axis_angle({ x = 1, y = 0, z = 0 }, math.rad(pitch or 0)))
-	return M.mul(q, M.axis_angle({ x = 0, y = 1, z = 0 }, math.rad(roll or 0)))
+	local a, b, c = math.rad(yaw or 0) / 2, math.rad(pitch or 0) / 2, math.rad(roll or 0) / 2
+	local sa, ca, sb, cb, sc, cc = math.sin(a), math.cos(a), math.sin(b), math.cos(b), math.sin(c), math.cos(c)
+	return { x = ca * sb * cc - sa * cb * sc, y = ca * cb * sc + sa * sb * cc, z = sa * cb * cc + ca * sb * sc, w = ca * cb * cc - sa * sb * sc }
 end
 
 -- Poses (a position and a rotation) -----------------------------------------------------------------
 
 -- child pose given in parent's space, to world
 function M.compose(parent_pos, parent_rot, local_pos, local_rot)
-	return M.add(parent_pos, M.rotate(parent_rot, local_pos)), M.mul(parent_rot, local_rot)
+	local p = M.rotate(parent_rot, local_pos)
+	p.x, p.y, p.z = p.x + parent_pos.x, p.y + parent_pos.y, p.z + parent_pos.z
+	return p, M.mul(parent_rot, local_rot)
 end
 
 -- world pose, to parent's space

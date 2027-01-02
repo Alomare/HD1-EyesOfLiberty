@@ -53,7 +53,7 @@ end
 function M.wanted(env, posed)
 	local state, view = env.state, env.view
 	return state.active and not state.vehicle and not state.watching and not state.dropping and posed ~= false
-		and (state.aiming or state.firing) and view and view.avatar and state.aim_point and true or false
+		and (state.aiming or state.firing) and view and not view.first and view.avatar and state.aim_point and true or false
 end
 
 -- Whether there is something in the hand to point: a weapon that isn't a blade.
