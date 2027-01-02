@@ -2,6 +2,10 @@
 
 New, changed, fixed or removed features, one line each, brief and direct. The section for a release becomes the release notes.
 
+## Next
+
+- Fixed: Aiming with a melee weapon in hand bent the Helldiver backwards. Other poses that hold the hand far from level no longer bend the body either.
+
 ## 1.3.1
 
 - New: Split screen on the ship. With 2 to 4 players on one computer in third person, each player gets a view, a HUD and menus there too, and can use a terminal while others use another. Before, those players shared the top-down camera on the ship.

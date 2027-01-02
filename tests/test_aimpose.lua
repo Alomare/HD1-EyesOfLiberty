@@ -37,6 +37,41 @@ return {
 		eq(a.target_bend(f, p, nil), nil)
 	end },
 
+	{ "a hand that isn't near level counts as level, so an odd pose never bends the body over", function()
+		local a = obsidian.module("src/aimpose")
+		local function f(deg) return { x = 0, y = math.cos(math.rad(deg)), z = math.sin(math.rad(deg)) } end
+		local p, ahead = { x = 0, y = 0, z = 0 }, { x = 0, y = 10, z = 0 }
+		near(a.target_bend(f(15), p, ahead), -15, "a weapon near level is measured", 1e-6)
+		near(a.target_bend(f(-20), p, ahead), 20, "up to TRUST", 1e-6)
+		for _, deg in ipairs({ 40, -40, 75, -89 }) do near(a.target_bend(f(deg), p, ahead), 0, "a hand at " .. deg, 1e-6) end
+		near(a.target_bend(f(80), p, nil, math.rad(25)), 25, "the aim still counts in full", 1e-6)
+		local last
+		for deg = 0, 90 do
+			local b = a.target_bend(f(deg), p, ahead)
+			assert(math.abs(b) <= 25, "never far over: " .. b)
+			assert(not last or math.abs(b - last) < 3, "no jump at " .. deg)
+			last = b
+		end
+	end },
+
+	{ "no bend with a melee weapon in hand, or none", function()
+		E.install()
+		local a = obsidian.module("src/aimpose")
+		local had, held = rawget(_G, "EntityAux"), "rifle"
+		rawset(_G, "CharacterStateAim", "aiming state")
+		rawset(_G, "EntityAux", {
+			state_master = function(_, c) return c == "character" and { current_state = CharacterStateAim } or { current_weapon = held } end,
+			has_component = function(u, c) return c == "meleeweapon" and u == "saber" end,
+		})
+		Unit.alive = function(u) return u ~= nil and u ~= "gone" end
+		eq(a.posed("me"), true, "a gun")
+		held = "saber" eq(a.posed("me"), false, "a blade")
+		held = "gone" eq(a.posed("me"), false, "a weapon that is gone")
+		held = nil eq(a.posed("me"), false, "empty hands")
+		rawset(_G, "EntityAux", had) rawset(_G, "CharacterStateAim", nil)
+		E.remove()
+	end },
+
 	{ "a bone that still holds last frame's bend goes back; one the animation moved stays", function()
 		local a = obsidian.module("src/aimpose")
 		local bones = { [1] = { 0, 0, 0.3, 0.95 }, [2] = { 0.5, 0, 0, 0.87 } }

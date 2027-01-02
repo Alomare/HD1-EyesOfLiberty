@@ -14,7 +14,9 @@
 --
 -- Only in the states that hold the weapon up to shoot (src/ergo.lua AIM_STATES). A throw, a weapon
 -- switch or a reload moves the hand far from the weapon's line, and measuring it there bent the
--- Helldiver far back; out of those states the last bend eases out as it was.
+-- Helldiver far back; out of those states the last bend eases out as it was. The same states hold a
+-- blade with the hand pointing anywhere, so a melee weapon or an empty hand has no bend either, and a
+-- hand far from level is never taken as the weapon's pitch (M.level).
 local slot = obsidian.module("src/slot")
 local obsidian, g = slot.obsidian, slot.g
 local rig = obsidian.module("src/rig")
@@ -39,6 +41,14 @@ function M.bend(now, want)
 	return math.max(-M.MAX, math.min(M.MAX, b))
 end
 
+-- The pitch of the weapon from that of the hand. The animations hold a weapon near level, so the hand
+-- counts in full within TRUST degrees and less and less up to LOST, where the weapon counts as level.
+M.TRUST, M.LOST = 20, 40
+function M.level(now)
+	local off = (math.abs(now) - M.TRUST) / (M.LOST - M.TRUST)
+	return now * (1 - math.max(0, math.min(1, off)))
+end
+
 -- Whether the pose is wanted this frame. posed: the Helldiver is in a state that holds the weapon up.
 function M.wanted(env, posed)
 	local state, view = env.state, env.view
@@ -46,12 +56,21 @@ function M.wanted(env, posed)
 		and (state.aiming or state.firing) and view and view.avatar and state.aim_point and true or false
 end
 
--- Whether the Helldiver's state holds the weapon up (src/aim.lua aim_state), nil when unknown.
+-- Whether there is something in the hand to point: a weapon that isn't a blade.
+local function points(avatar)
+	local EA = g("EntityAux")
+	local ok, inventory = pcall(EA.state_master, avatar, "inventory")
+	if not ok or type(inventory) ~= "table" then return true end
+	local weapon = inventory.current_weapon
+	return weapon ~= nil and g("Unit").alive(weapon) and not EA.has_component(weapon, "meleeweapon")
+end
+
+-- Whether the Helldiver's state holds a weapon up to shoot (src/aim.lua aim_state), nil when unknown.
 function M.posed(avatar)
 	local EA = g("EntityAux")
 	local ok, cs = pcall(EA.state_master, avatar, "character")
 	if not ok or type(cs) ~= "table" then return nil end
-	return obsidian.module("src/aim").aim_state(cs.current_state)
+	return obsidian.module("src/aim").aim_state(cs.current_state) and points(avatar)
 end
 
 -- Every unit drawn with the Helldiver: its body pieces and what is linked under it, but the cape. The
@@ -117,11 +136,12 @@ end
 -- (M.held), so the pose doesn't snap back to the animation's.
 M.UNDER = 0.05 -- metres across from the hand within which a point is straight under it
 function M.target_bend(f, p, point, pitch)
-	if pitch then return M.bend(M.pitch_of({ x = f.x, y = f.y, z = f.z }), math.deg(pitch)) end
+	local now = M.level(M.pitch_of({ x = f.x, y = f.y, z = f.z }))
+	if pitch then return M.bend(now, math.deg(pitch)) end
 	if not point then return nil end
 	local to = { x = point.x - p.x, y = point.y - p.y, z = point.z - p.z }
 	if to.x * to.x + to.y * to.y < M.UNDER * M.UNDER then return nil end
-	return M.bend(M.pitch_of({ x = f.x, y = f.y, z = f.z }), M.pitch_of(to))
+	return M.bend(now, M.pitch_of(to))
 end
 
 function M.apply(env, dt)
