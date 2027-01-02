@@ -86,6 +86,7 @@
     "src/body.lua",
     "src/aimpose.lua",
     "src/loose.lua",
+    "src/carried.lua",
     "src/crosshair.lua",
     "src/view.lua",
     "src/ship.lua",

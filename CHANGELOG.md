@@ -5,6 +5,7 @@ New, changed, fixed or removed features, one line each, brief and direct. The se
 ## Next
 
 - Fixed: Aiming with a melee weapon in hand bent the Helldiver backwards. Other poses that hold the hand far from level no longer bend the body either.
+- Fixed: Briefcases, artillery shells and other carried objectives showed through walls as grey shapes. In third person they are now hidden behind walls. The top-down camera still shows them.
 
 ## 1.3.1
 
